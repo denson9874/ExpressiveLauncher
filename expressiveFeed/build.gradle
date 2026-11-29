@@ -5,10 +5,10 @@ plugins {
 }
 
 final def feedVersionCodeText = providers.gradleProperty("expressiveVersionCode")
-        .orElse("85")
+        .orElse("86")
         .get()
 final def feedVersionName = providers.gradleProperty("expressiveVersionName")
-        .orElse("5.2.2")
+        .orElse("5.2.3")
         .get()
 final def feedVersionCode = feedVersionCodeText.isInteger()
         ? feedVersionCodeText.toInteger()
