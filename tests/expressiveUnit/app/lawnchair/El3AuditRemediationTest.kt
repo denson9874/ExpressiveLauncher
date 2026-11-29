@@ -16,18 +16,39 @@
 
 package app.lawnchair
 
+import android.animation.ValueAnimator
+import android.app.Activity
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Icon
 import android.os.Looper
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
+import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.backup.LawnchairBackup
 import app.lawnchair.data.category.AllAppsCategoryTabs
+import app.lawnchair.smartspace.BcSmartspaceView
+import app.lawnchair.smartspace.model.SmartspaceAction
+import app.lawnchair.smartspace.model.SmartspaceTarget
+import app.lawnchair.smartspace.model.areSmartspaceTargetsEquivalent
+import app.lawnchair.smartspace.provider.SmartspaceWidgetReader
 import app.lawnchair.theme.PureBlackTheme
 import app.lawnchair.theme.UiColorMode
 import app.lawnchair.theme.buildComposeColorScheme
@@ -46,6 +67,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -220,5 +242,191 @@ class El3AuditRemediationTest {
         }
         tabs.layoutParams = lp
         assertThat(tabs.getExpectedHeight()).isEqualTo(minRowHeight + 28)
+    }
+
+    @Test(timeout = 30_000)
+    fun darkLauncherThemes_optOutOfExpandedDarkForceInvert() {
+        fun resolveBoolAttr(ctx: Context, styleRes: Int, attr: Int): Boolean {
+            val themed = ContextThemeWrapper(ctx, styleRes)
+            val tv = TypedValue()
+            assertThat(themed.theme.resolveAttribute(attr, tv, true)).isTrue()
+            return tv.data != 0
+        }
+
+        val darkThemes = listOf(
+            R.style.AppTheme_Dark,
+            R.style.AppTheme_Dark_DarkMainColor,
+            R.style.AppTheme_Dark_DarkText,
+            R.style.LauncherTheme_Dark,
+        )
+        for (styleRes in darkThemes) {
+            assertThat(resolveBoolAttr(context, styleRes, android.R.attr.isLightTheme)).isFalse()
+            assertThat(resolveBoolAttr(context, styleRes, android.R.attr.forceDarkAllowed)).isFalse()
+        }
+
+        val nightConfig = Configuration(context.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        }
+        val nightContext = context.createConfigurationContext(nightConfig)
+        assertThat(resolveBoolAttr(nightContext, R.style.AppTheme, android.R.attr.isLightTheme)).isFalse()
+        assertThat(resolveBoolAttr(nightContext, R.style.AppTheme, android.R.attr.forceDarkAllowed)).isFalse()
+    }
+
+    @Test(timeout = 30_000)
+    fun areSmartspaceTargetsEquivalent_matchesSameContentAndDetectsChanges() {
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.CYAN) }
+        val sharedIcon = Icon.createWithBitmap(bitmap)
+        val component = ComponentName("com.google.android.googlequicksearchbox", "WeatherActivity")
+
+        val first = SmartspaceTarget(
+            id = SmartspaceWidgetReader.WEATHER_TARGET_ID,
+            headerAction = SmartspaceAction(
+                id = "smartspaceWidgetWeatherAction",
+                icon = sharedIcon,
+                title = "",
+                subtitle = "52°F",
+                intent = Intent().apply { this.component = component },
+                onClick = Runnable { },
+            ),
+            score = 11f,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
+            glanceMessage = "Clear skies tonight",
+        )
+        val equivalent = SmartspaceTarget(
+            id = SmartspaceWidgetReader.WEATHER_TARGET_ID,
+            headerAction = SmartspaceAction(
+                id = "smartspaceWidgetWeatherAction",
+                icon = sharedIcon,
+                title = "",
+                subtitle = "52°F",
+                intent = Intent().apply { this.component = component },
+                onClick = Runnable { },
+            ),
+            score = 11f,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
+            glanceMessage = "Clear skies tonight",
+        )
+        val changedTemp = equivalent.copy(
+            headerAction = equivalent.headerAction!!.copy(subtitle = "53°F"),
+        )
+        val changedGlance = equivalent.copy(glanceMessage = "Rain tomorrow")
+
+        assertThat(areSmartspaceTargetsEquivalent(listOf(first), listOf(equivalent))).isTrue()
+        assertThat(areSmartspaceTargetsEquivalent(listOf(first), listOf(changedTemp))).isFalse()
+        assertThat(areSmartspaceTargetsEquivalent(listOf(first), listOf(changedGlance))).isFalse()
+
+        val resActionA = SmartspaceAction(
+            id = "torchStatusAction",
+            icon = Icon.createWithResource(context, R.drawable.ic_flashlight_off),
+            title = "Flashlight on",
+        )
+        val resActionB = SmartspaceAction(
+            id = "torchStatusAction",
+            icon = Icon.createWithResource(context, R.drawable.ic_flashlight_off),
+            title = "Flashlight on",
+        )
+        assertThat(
+            areSmartspaceTargetsEquivalent(
+                listOf(SmartspaceTarget(id = "torch", headerAction = resActionA, featureType = SmartspaceTarget.FeatureType.FEATURE_FLASHLIGHT)),
+                listOf(SmartspaceTarget(id = "torch", headerAction = resActionB, featureType = SmartspaceTarget.FeatureType.FEATURE_FLASHLIGHT)),
+            ),
+        ).isTrue()
+    }
+
+    @Test(timeout = 30_000)
+    fun smartspaceWidgetReader_reusesCachedIconAcrossIdenticalBitmapCopies() {
+        val reader = SmartspaceWidgetReader(context)
+        fun buildHost(color: Int, temp: String): LinearLayout {
+            val bmp = Bitmap.createBitmap(6, 6, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+            return LinearLayout(context).apply {
+                addView(ImageView(context).apply { setImageDrawable(BitmapDrawable(context.resources, bmp)) })
+                addView(TextView(context).apply { text = temp })
+            }
+        }
+
+        val first = reader.extractWidgetLayout(buildHost(Color.YELLOW, "68°F"))
+        val second = reader.extractWidgetLayout(buildHost(Color.YELLOW, "68°F"))
+        val third = reader.extractWidgetLayout(buildHost(Color.BLUE, "68°F"))
+
+        assertThat(first.single().headerAction?.icon).isSameInstanceAs(second.single().headerAction?.icon)
+        assertThat(areSmartspaceTargetsEquivalent(first, second)).isTrue()
+        assertThat(third.single().headerAction?.icon).isNotSameInstanceAs(first.single().headerAction?.icon)
+        assertThat(areSmartspaceTargetsEquivalent(first, third)).isFalse()
+    }
+
+    @Test(timeout = 30_000)
+    fun bcSmartspaceView_reVisibilityWithEquivalentTargets_doesNotReinflateOrAnimate() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setTheme(R.style.AppTheme_Dark)
+        val host = FrameLayout(activity)
+        val view = LayoutInflater.from(activity)
+            .inflate(R.layout.smartspace_enhanced, host, false) as BcSmartspaceView
+        host.addView(view)
+        activity.setContentView(host)
+
+        val widthSpec = MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY)
+        val heightSpec = MeasureSpec.makeMeasureSpec(120, MeasureSpec.EXACTLY)
+        host.measure(widthSpec, heightSpec)
+        host.layout(0, 0, 400, 120)
+
+        val icon = Icon.createWithResource(activity, R.drawable.ic_flashlight_off)
+        fun makeWeatherTarget(temp: String) = SmartspaceTarget(
+            id = SmartspaceWidgetReader.WEATHER_TARGET_ID,
+            headerAction = SmartspaceAction(
+                id = "smartspaceWidgetWeatherAction",
+                icon = icon,
+                title = "",
+                subtitle = temp,
+                intent = Intent().apply {
+                    component = ComponentName("com.google.android.googlequicksearchbox", "WeatherActivity")
+                },
+            ),
+            score = 11f,
+            featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
+            glanceMessage = "Clear evening",
+        )
+
+        val setter = ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        val previousScale = ValueAnimator.getDurationScale()
+        setter.invoke(null, 1f)
+        try {
+            // 1. Trigger collection via visibility and wait for real SmartspaceProvider emission,
+            // then verify visibility hide/show keeps the exact same BcSmartspaceCard without animating.
+            view.onVisibilityAggregated(true)
+            assertThat(view.isCollectingTargetsForTesting()).isTrue()
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < deadline && view.getCardAtPositionForTesting(0) == null) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(25)
+            }
+            val providerCard = requireNotNull(view.getCardAtPositionForTesting(0))
+
+            view.onVisibilityAggregated(false)
+            assertThat(view.isCollectingTargetsForTesting()).isFalse()
+            view.onVisibilityAggregated(true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(view.getCardAtPositionForTesting(0)).isSameInstanceAs(providerCard)
+            assertThat(view.runningAnimation).isNull()
+
+            // 2. Fresh equivalent SmartspaceTarget instances (same content, new Intent) must reuse
+            // the existing BcSmartspaceCard without re-inflating or animating.
+            view.onSmartspaceTargetsUpdateForTesting(listOf(makeWeatherTarget("55°F")))
+            view.runningAnimation?.cancel()
+            val weatherCard = requireNotNull(view.getCardAtPositionForTesting(0))
+
+            view.onSmartspaceTargetsUpdateForTesting(listOf(makeWeatherTarget("55°F")))
+            assertThat(view.getCardAtPositionForTesting(0)).isSameInstanceAs(weatherCard)
+            assertThat(view.runningAnimation).isNull()
+
+            // 3. Returning to visibility suppresses jump animation even when the replayed target
+            // differs from the previously displayed card.
+            view.onVisibilityAggregated(false)
+            view.onVisibilityAggregated(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertThat(view.runningAnimation).isNull()
+        } finally {
+            setter.invoke(null, previousScale)
+        }
     }
 }

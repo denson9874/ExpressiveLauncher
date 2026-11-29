@@ -45,6 +45,7 @@ class BcSmartspaceView @JvmOverloads constructor(
     private var animatingOldCard: View? = null
     private var animatingOverlayParent: ViewGroup? = null
     private var isViewVisible = false
+    private var suppressNextAnimation = false
     private var collectionScope: CoroutineScope? = null
     private var targetsJob: Job? = null
 
@@ -53,6 +54,14 @@ class BcSmartspaceView @JvmOverloads constructor(
 
     @VisibleForTesting
     internal fun isCollectingTargetsForTesting(): Boolean = targetsJob?.isActive == true
+
+    @VisibleForTesting
+    internal fun getCardAtPositionForTesting(position: Int): BcSmartspaceCard? = adapter.getCardAtPosition(position)
+
+    @VisibleForTesting
+    internal fun onSmartspaceTargetsUpdateForTesting(targets: List<SmartspaceTarget>) {
+        onSmartspaceTargetsUpdate(targets)
+    }
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -109,6 +118,9 @@ class BcSmartspaceView @JvmOverloads constructor(
             if (viewPager.adapter !== adapter) {
                 viewPager.adapter = adapter
             }
+            if (adapter.count > 0) {
+                suppressNextAnimation = true
+            }
             val scope = collectionScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
                 collectionScope = it
             }
@@ -161,16 +173,20 @@ class BcSmartspaceView @JvmOverloads constructor(
 
         val sortedTargets = targets.sortedByDescending { it.score }.toMutableList()
         val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        val currentItem = viewPager.currentItem
-        val index = if (isRtl) adapter.count - currentItem else currentItem
         if (isRtl) {
             sortedTargets.reverse()
         }
+        if (adapter.hasSameContent(sortedTargets)) {
+            suppressNextAnimation = false
+            return
+        }
 
+        val currentItem = viewPager.currentItem
         val oldTargetId = adapter.getTargetAtPosition(currentItem)?.id
         val oldCard = adapter.getCardAtPosition(currentItem)
         adapter.setTargets(sortedTargets)
         val count = adapter.count
+        var selectedIndex = 0
         if (count > 0) {
             val targetIndex = if (oldTargetId != null) {
                 sortedTargets.indexOfFirst { it.id == oldTargetId }
@@ -178,15 +194,22 @@ class BcSmartspaceView @JvmOverloads constructor(
                 -1
             }
             val newIndex = if (targetIndex != -1) targetIndex else currentItem.coerceIn(0 until count)
-            if (isRtl) {
-                viewPager.setCurrentItem((count - 1 - newIndex).coerceIn(0 until count), false)
+            selectedIndex = if (isRtl) {
+                (count - 1 - newIndex).coerceIn(0 until count)
             } else {
-                viewPager.setCurrentItem(newIndex, false)
+                newIndex
             }
+            viewPager.setCurrentItem(selectedIndex, false)
         }
         indicator.setNumPages(targets.size)
-        oldCard?.let { animateSmartspaceUpdate(it) }
-        adapter.notifyDataSetChanged()
+        val newTargetId = if (count > 0) sortedTargets.getOrNull(selectedIndex)?.id else null
+        val shouldAnimate = !suppressNextAnimation &&
+            oldTargetId != null &&
+            newTargetId != oldTargetId
+        suppressNextAnimation = false
+        if (shouldAnimate) {
+            oldCard?.let { animateSmartspaceUpdate(it) }
+        }
     }
 
     override fun onDetachedFromWindow() {

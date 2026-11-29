@@ -42,6 +42,11 @@ class SmartspaceWidgetReader(context: Context) :
 
     /** Whether the Google app's At a Glance widget showed a temperature in its latest update. */
     val hasWeather: StateFlow<Boolean> = _hasWeather
+    private val iconCacheLock = Any()
+    private var cachedWeatherBitmap: Bitmap? = null
+    private var cachedWeatherIcon: Icon? = null
+    private var cachedCardBitmap: Bitmap? = null
+    private var cachedCardIcon: Icon? = null
     private val widget: HeadlessWidgetsManager.Widget?
     override val internalTargets: Flow<List<SmartspaceTarget>>
 
@@ -112,7 +117,7 @@ class SmartspaceWidgetReader(context: Context) :
                 id = "smartspaceWidgetCard",
                 headerAction = SmartspaceAction(
                     id = "smartspaceWidgetCardAction",
-                    icon = Icon.createWithBitmap(cardIcon),
+                    icon = cachedCardIcon(cardIcon),
                     title = ttl,
                     subtitle = sub.text,
                     pendingIntent = pendingIntent,
@@ -142,7 +147,7 @@ class SmartspaceWidgetReader(context: Context) :
             id = WEATHER_TARGET_ID,
             headerAction = SmartspaceAction(
                 id = "smartspaceWidgetWeatherAction",
-                icon = weatherIcon?.let { Icon.createWithBitmap(it) },
+                icon = weatherIcon?.let { cachedWeatherIcon(it) },
                 title = "",
                 subtitle = weatherData.getTitle(),
                 pendingIntent = weatherData.pendingIntent,
@@ -151,6 +156,36 @@ class SmartspaceWidgetReader(context: Context) :
             score = SmartspaceScores.SCORE_WEATHER,
             featureType = SmartspaceTarget.FeatureType.FEATURE_WEATHER,
         )
+    }
+
+    private fun cachedWeatherIcon(bitmap: Bitmap): Icon = synchronized(iconCacheLock) {
+        val existingBitmap = cachedWeatherBitmap
+        val existingIcon = cachedWeatherIcon
+        if (existingIcon != null && existingBitmap != null &&
+            !bitmap.isRecycled && !existingBitmap.isRecycled &&
+            (bitmap === existingBitmap || bitmap.sameAs(existingBitmap))
+        ) {
+            return existingIcon
+        }
+        return Icon.createWithBitmap(bitmap).also {
+            cachedWeatherBitmap = bitmap
+            cachedWeatherIcon = it
+        }
+    }
+
+    private fun cachedCardIcon(bitmap: Bitmap): Icon = synchronized(iconCacheLock) {
+        val existingBitmap = cachedCardBitmap
+        val existingIcon = cachedCardIcon
+        if (existingIcon != null && existingBitmap != null &&
+            !bitmap.isRecycled && !existingBitmap.isRecycled &&
+            (bitmap === existingBitmap || bitmap.sameAs(existingBitmap))
+        ) {
+            return existingIcon
+        }
+        return Icon.createWithBitmap(bitmap).also {
+            cachedCardBitmap = bitmap
+            cachedCardIcon = it
+        }
     }
 
     private fun extractBitmap(imageView: ImageView?): Bitmap? {

@@ -91,6 +91,7 @@ class HeadlessWidgetsManager(
         // The provider can change while the launcher runs (a Google app update, or its search
         // box widget briefly missing so another of its widgets is picked). Rebind under the new
         // provider; Widget.bind() deletes the old ID because it no longer matches.
+        cached?.clearCachedView()
         return Widget(info, prefKey).also { widgetsMap[prefKey] = it }
     }
 
@@ -104,6 +105,7 @@ class HeadlessWidgetsManager(
 
     override fun close() {
         scope.cancel()
+        widgetsMap.values.forEach { it.clearCachedView() }
         widgetsMap.clear()
         activeSubscribers.set(0)
         safeStopListening()
@@ -138,13 +140,21 @@ class HeadlessWidgetsManager(
     inner class Widget internal constructor(val info: AppWidgetProviderInfo, private val prefKey: String) {
 
         private var widgetId = prefs.getInt(prefKey, -1)
+        private var cachedView: HeadlessAppWidgetHostView? = null
+        private var cachedViewWidgetId: Int = -1
         val isBound: Boolean
             get() = widgetManager.getAppWidgetInfo(widgetId)?.provider == info.provider
         val updates = callbackFlow {
-            acquireListening()
+            var listeningAcquired = false
             try {
-                val view = try {
-                    host.createView(context, widgetId, info) as? HeadlessAppWidgetHostView
+                // AppWidgetHost.stopListening() preserves mListeners; reusing the inflated host
+                // view across background stop/start transitions avoids a blank-view flash on Home
+                // return while still receiving any pending RemoteViews updates on startListening().
+                val view = cachedView?.takeIf { cachedViewWidgetId == widgetId } ?: try {
+                    (host.createView(context, widgetId, info) as? HeadlessAppWidgetHostView)?.also {
+                        cachedView = it
+                        cachedViewWidgetId = widgetId
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to create headless widget view for ${info.provider}", e)
                     null
@@ -153,11 +163,21 @@ class HeadlessWidgetsManager(
                     close()
                     return@callbackFlow
                 }
-                trySend(view)
-                view.updateCallback = { trySend(it) }
+                var deliveredDuringStart = false
+                view.updateCallback = {
+                    deliveredDuringStart = true
+                    trySend(it)
+                }
+                acquireListening()
+                listeningAcquired = true
+                if (!deliveredDuringStart) {
+                    trySend(view)
+                }
                 awaitClose { view.updateCallback = null }
             } finally {
-                releaseListening()
+                if (listeningAcquired) {
+                    releaseListening()
+                }
             }
         }
             .onStart { if (!isBound) throw WidgetNotBoundException() }
@@ -171,6 +191,12 @@ class HeadlessWidgetsManager(
             bind()
         }
 
+        internal fun clearCachedView() {
+            cachedView?.updateCallback = null
+            cachedView = null
+            cachedViewWidgetId = -1
+        }
+
         fun bind() {
             if (!isBound) {
                 // Another manager may already have replaced this instance's cached ID. Reuse
@@ -181,6 +207,7 @@ class HeadlessWidgetsManager(
                     widgetManager.getAppWidgetInfo(persistedId)?.provider == info.provider
                 ) {
                     widgetId = persistedId
+                    clearCachedView()
                     return
                 }
 
@@ -189,6 +216,7 @@ class HeadlessWidgetsManager(
                 }
 
                 widgetId = host.allocateAppWidgetId()
+                clearCachedView()
                 widgetManager.bindAppWidgetIdIfAllowed(
                     widgetId,
                     info.profile,

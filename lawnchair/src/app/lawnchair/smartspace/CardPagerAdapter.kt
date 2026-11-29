@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.viewpager.widget.PagerAdapter
 import app.lawnchair.smartspace.model.SmartspaceTarget
+import app.lawnchair.smartspace.model.areSmartspaceTargetsEquivalent
 import com.android.launcher3.R
 import com.android.launcher3.util.Themes
 
@@ -16,6 +17,10 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     private val targets = mutableListOf<SmartspaceTarget>()
     private var smartspaceTargets = targets
     private val holders = SparseArray<ViewHolder>()
+
+    fun hasSameContent(newTargets: List<SmartspaceTarget>): Boolean {
+        return areSmartspaceTargetsEquivalent(targets, newTargets)
+    }
 
     fun setTargets(newTargets: List<SmartspaceTarget>) {
         targets.clear()
@@ -46,7 +51,8 @@ class CardPagerAdapter(context: Context) : PagerAdapter() {
     override fun getItemPosition(obj: Any): Int {
         val viewHolder = obj as ViewHolder
         val target = getTargetAtPosition(viewHolder.position)
-        if (viewHolder.target === target) {
+        if (target != null && areSmartspaceTargetsEquivalent(viewHolder.target, target)) {
+            viewHolder.target = target
             return POSITION_UNCHANGED
         }
         if (target == null ||

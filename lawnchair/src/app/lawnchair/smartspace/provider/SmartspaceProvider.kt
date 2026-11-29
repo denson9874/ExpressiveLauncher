@@ -8,6 +8,7 @@ import app.lawnchair.ExpressiveCore
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceScores
 import app.lawnchair.smartspace.model.SmartspaceTarget
+import app.lawnchair.smartspace.model.areSmartspaceTargetsEquivalent
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.Smartspace
 import com.android.launcher3.BuildConfig
@@ -18,6 +19,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,8 +28,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
@@ -65,11 +69,17 @@ class SmartspaceProvider(
 
     private val state = dataSources
         .map { dataSource ->
+            // Seed WhileSubscribed restarts with each source's last known state instead of an
+            // empty State(), preventing transient glance-only -> weather card churn on Home return.
+            val lastState = AtomicReference(SmartspaceDataSource.State())
             dataSource.targets
-                .onStart { emit(SmartspaceDataSource.State()) }
+                .onEach { lastState.set(it) }
+                .onStart { emit(lastState.get()) }
                 .catch { error ->
                     Log.w("SmartspaceProvider", "Isolated error in ${dataSource.javaClass.simpleName}", error)
-                    emit(SmartspaceDataSource.State())
+                    val empty = SmartspaceDataSource.State()
+                    lastState.set(empty)
+                    emit(empty)
                 }
         }
         .reduce { acc, flow -> flow.combine(acc) { a, b -> a + b } }
@@ -90,6 +100,7 @@ class SmartspaceProvider(
                 BuildConfig.IS_EXPRESSIVE_PRODUCT,
             )
         }
+        .distinctUntilChanged(::areSmartspaceTargetsEquivalent)
     val previewTargets = state
         .map {
             applyExpressiveSmartspaceTargetPolicy(
@@ -97,6 +108,7 @@ class SmartspaceProvider(
                 BuildConfig.IS_EXPRESSIVE_PRODUCT,
             )
         }
+        .distinctUntilChanged(::areSmartspaceTargetsEquivalent)
 
     private val setupCoordinator = SmartspaceSetupCoordinator<SmartspaceDataSource>(
         isEnabled = { it.enabledPref.get().first() },

@@ -16,9 +16,11 @@
         <item name="android:windowLightStatusBar" tools:ignore="NewApi">true</item>
         <item name="android:navigationBarColor" tools:ignore="NewApi">?android:attr/colorBackground</item>
         <item name="android:windowLightNavigationBar" tools:ignore="NewApi">true</item>
+        <item name="android:forceDarkAllowed" tools:ignore="NewApi">false</item>
     </style>
 
-    <style name="Theme.Transparent" parent="Theme.AppCompat.Light">
+    <style name="Theme.Transparent" parent="Theme.AppCompat.DayNight">
+        <item name="android:forceDarkAllowed" tools:ignore="NewApi">false</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@android:color/transparent</item>
