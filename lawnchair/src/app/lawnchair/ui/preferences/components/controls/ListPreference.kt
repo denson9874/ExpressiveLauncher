@@ -17,6 +17,7 @@
 package app.lawnchair.ui.preferences.components.controls
 
 import android.R as AndroidR
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ButtonDefaults
@@ -30,10 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.ui.ModalBottomSheetContent
-import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
+import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.settingsSearchTarget
 import app.lawnchair.ui.theme.LawnchairTheme
@@ -105,34 +105,38 @@ fun <T> ListPreference(
                             }
                         },
                     ) {
-                        LazyColumn {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                        ) {
                             itemsIndexed(entries) { index, item ->
-                                if (index > 0) {
-                                    PreferenceDivider(startIndent = 40.dp)
+                                PreferenceGroupItem(
+                                    cutTop = index > 0,
+                                    cutBottom = index < entries.lastIndex,
+                                ) {
+                                    PreferenceTemplate(
+                                        enabled = item.enabled,
+                                        title = { Text(item.label()) },
+                                        onClick = {
+                                            mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+                                            if (item.enabled) {
+                                                onValueChange(item.value)
+                                                bottomSheetHandler.hide()
+                                            }
+                                        },
+                                        startWidget = {
+                                            RadioButton(
+                                                selected = item.value == value,
+                                                onClick = null,
+                                                enabled = item.enabled,
+                                            )
+                                        },
+                                        endWidget = item.endWidget,
+                                        colors = ListItemDefaults.colors(
+                                            containerColor = Color.Transparent,
+                                            disabledContainerColor = Color.Transparent,
+                                        ),
+                                    )
                                 }
-                                PreferenceTemplate(
-                                    enabled = item.enabled,
-                                    title = { Text(item.label()) },
-                                    onClick = {
-                                        mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
-                                        if (item.enabled) {
-                                            onValueChange(item.value)
-                                            bottomSheetHandler.hide()
-                                        }
-                                    },
-                                    startWidget = {
-                                        RadioButton(
-                                            selected = item.value == value,
-                                            onClick = null,
-                                            enabled = item.enabled,
-                                        )
-                                    },
-                                    endWidget = item.endWidget,
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = Color.Transparent,
-                                        disabledContainerColor = Color.Transparent,
-                                    ),
-                                )
                             }
                         }
                     }

@@ -98,6 +98,14 @@ object BackdropGlass {
      */
     @JvmStatic
     fun applyToPieces(group: ViewGroup) {
+        val groupBg = group.background as? GradientDrawable
+        val groupColor = groupBg?.color?.defaultColor
+        if (groupBg != null && groupColor != null && Color.alpha(groupColor) == 255) {
+            groupBg.mutate()
+            groupBg.setColor(ColorUtils.setAlphaComponent(groupColor, pieceAlphaForBase(groupColor)))
+            apply(group, groupColor)
+            return
+        }
         for (child in group.children) {
             if (child.visibility != View.VISIBLE) continue
             val background = child.background as? GradientDrawable

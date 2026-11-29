@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +26,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -65,8 +69,9 @@ import app.lawnchair.ui.preferences.components.colorpreference.intColorToColorSt
 import app.lawnchair.ui.preferences.components.colorpreference.intColorToHsvColorArray
 import app.lawnchair.ui.preferences.components.layout.Chip
 import app.lawnchair.ui.preferences.components.layout.ClickableIcon
-import app.lawnchair.ui.preferences.components.layout.DividerColumn
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
+import app.lawnchair.ui.theme.ExpressiveGroupShape
+import app.lawnchair.ui.theme.preferenceGroupColor
 import app.lawnchair.util.requireSystemService
 import com.android.launcher3.R
 import com.android.launcher3.util.MSDLPlayerWrapper
@@ -109,7 +114,7 @@ fun CustomColorPicker(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(color = MaterialTheme.colorScheme.surfaceContainer)
+                    .background(color = preferenceGroupColor())
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -118,10 +123,11 @@ fun CustomColorPicker(
                     modifier = Modifier
                         .requiredSize(48.dp)
                         .clip(CircleShape)
-                        .background(selectedColorCompose),
+                        .background(selectedColorCompose)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 )
 
-                Spacer(modifier = Modifier.requiredWidth(16.dp))
+                Spacer(modifier = Modifier.requiredWidth(12.dp))
 
                 HexColorPicker(
                     textFieldValue = textFieldValue.value,
@@ -241,7 +247,9 @@ private fun HexColorPicker(
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         OutlinedTextField(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(min = 120.dp),
             textStyle = LocalTextStyle.current.copy(
                 fontSize = 18.sp,
                 textAlign = TextAlign.Start,
@@ -272,7 +280,7 @@ private fun HexColorPicker(
             },
         )
 
-        Spacer(modifier = Modifier.requiredWidth(16.dp))
+        Spacer(modifier = Modifier.requiredWidth(8.dp))
 
         ClickableIcon(
             imageVector = Icons.Rounded.ContentCopy,
@@ -304,6 +312,7 @@ private fun HexColorPicker(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HsvColorPicker(
     selectedColor: Int,
@@ -337,10 +346,9 @@ private fun HsvColorPicker(
         }
     }
 
-    DividerColumn(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(color = MaterialTheme.colorScheme.surfaceContainer),
+    Column(
+        modifier = modifier.clip(ExpressiveGroupShape),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         HsbColorSlider(
             type = HsbSliderType.HUE,
@@ -377,6 +385,7 @@ private fun HsvColorPicker(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RgbColorPicker(
     selectedColor: Int,
@@ -411,10 +420,9 @@ private fun RgbColorPicker(
         }
     }
 
-    DividerColumn(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(color = MaterialTheme.colorScheme.surfaceContainer),
+    Column(
+        modifier = modifier.clip(ExpressiveGroupShape),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         RgbColorSlider(
             label = stringResource(id = R.string.rgb_red),

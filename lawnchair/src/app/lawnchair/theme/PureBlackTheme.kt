@@ -54,6 +54,8 @@ internal object PureBlackTheme {
         return colorScheme.copy(
             background = ComposeColor(SURFACE),
             surface = ComposeColor(SURFACE),
+            surfaceVariant = ComposeColor(SURFACE_CONTAINER_HIGHEST),
+            surfaceTint = ComposeColor.Transparent,
             surfaceDim = ComposeColor(SURFACE),
             surfaceContainerLowest = ComposeColor(SURFACE),
             surfaceContainerLow = ComposeColor(SURFACE_CONTAINER_LOW),

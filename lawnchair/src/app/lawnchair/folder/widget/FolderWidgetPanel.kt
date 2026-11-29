@@ -3,13 +3,16 @@ package app.lawnchair.folder.widget
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.TouchDelegate
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -178,9 +181,37 @@ class FolderWidgetPanel @JvmOverloads constructor(
         panelBackground.cornerRadius = style.cornerRadiusPx
         panelBackground.setColor(style.backgroundColor)
         panelBackground.alpha = (style.backgroundOpacity * 255).roundToInt()
+        applyAdaptiveForegroundColor(style)
         header.visibility = if (style.showHeader) VISIBLE else GONE
         openButton.visibility = if (style.showHeader) GONE else VISIBLE
         onContentChanged()
+    }
+
+    private fun applyAdaptiveForegroundColor(style: ResolvedFolderWidgetStyle) {
+        val fgColor = if (style.backgroundOpacity >= 0.35f) {
+            val opaqueBg = ColorUtils.setAlphaComponent(style.backgroundColor, 255)
+            val themeContrast = ColorUtils.calculateContrast(ColorUtils.setAlphaComponent(textColor, 255), opaqueBg)
+            if (themeContrast >= 4.5) {
+                textColor
+            } else {
+                val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, opaqueBg)
+                val blackContrast = ColorUtils.calculateContrast(Color.BLACK, opaqueBg)
+                if (whiteContrast >= blackContrast) Color.WHITE else Color.BLACK
+            }
+        } else {
+            textColor
+        }
+        header.setTextColor(fgColor)
+        openButton.imageTintList = ColorStateList.valueOf(fgColor)
+        (openButton.background as? GradientDrawable)?.setColor(ColorUtils.setAlphaComponent(fgColor, 0x22))
+        addAppsButton.setTextColor(fgColor)
+        (addAppsButton.background as? GradientDrawable)?.setColor(ColorUtils.setAlphaComponent(fgColor, 0x22))
+        recyclerView.setVerticalScrollbarThumbDrawable(
+            GradientDrawable().apply {
+                setColor(ColorUtils.setAlphaComponent(fgColor, 0x66))
+                cornerRadius = context.dp(2).toFloat()
+            },
+        )
     }
 
     /**
@@ -286,6 +317,20 @@ class FolderWidgetPanel @JvmOverloads constructor(
             width - m.paddingPx,
             height - m.paddingPx,
         )
+        if (openButton.visibility == VISIBLE) {
+            val minTouchPx = context.dp(48)
+            val extraW = max(0, (minTouchPx - openButton.measuredWidth) / 2)
+            val extraH = max(0, (minTouchPx - openButton.measuredHeight) / 2)
+            val hitRect = Rect(
+                openButton.left - extraW,
+                openButton.top - extraH,
+                openButton.right + extraW,
+                openButton.bottom + extraH,
+            )
+            touchDelegate = TouchDelegate(hitRect, openButton)
+        } else {
+            touchDelegate = null
+        }
         val centerX = width / 2
         val centerY = m.paddingPx + headerHeight + spec.viewportHeightPx / 2
         val addWidth = addAppsButton.measuredWidth

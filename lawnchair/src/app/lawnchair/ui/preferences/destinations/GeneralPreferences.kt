@@ -19,7 +19,10 @@ package app.lawnchair.ui.preferences.destinations
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,6 +67,7 @@ import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GeneralPreferences(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -231,7 +235,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
             ProGate(
                 lockedTitle = stringResource(id = R.string.accent_color),
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     ColorPreference(preference = prefs2.accentColor)
                     ExpandAndShrink(visible = showColorStyle) {
                         ColorStylePreference(prefs2.colorStyle.getAdapter())
@@ -264,7 +268,7 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
                 ProGate(
                     lockedTitle = stringResource(id = R.string.notification_dots),
                 ) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         ColorPreference(preference = prefs2.notificationDotColor)
                         SwitchPreference(
                             adapter = showNotificationCountAdapter,

@@ -1,12 +1,10 @@
 package app.lawnchair.ui.preferences.pro
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -29,12 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.lawnchair.pro.proManager
+import app.lawnchair.ui.preferences.components.layout.LocalInPreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import com.android.launcher3.R
@@ -58,10 +55,10 @@ fun ProBadge(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(20.dp)
+            .defaultMinSize(minHeight = 20.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(
             text = stringResource(R.string.expressive_pro_badge),
@@ -101,17 +98,17 @@ fun ProGate(
         var showRedeemDialog by remember { mutableStateOf(false) }
         val context = LocalContext.current
         val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(context)
+        val inGroup = LocalInPreferenceGroup.current
 
-        PreferenceGroup(
-            modifier = modifier,
-        ) {
+        val lockedRow: @Composable () -> Unit = {
             PreferenceTemplate(
-                modifier = Modifier.clickable {
+                modifier = if (inGroup) modifier else Modifier,
+                onClick = {
                     mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
                     showRedeemDialog = true
                 },
                 colors = ListItemDefaults.segmentedColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -119,6 +116,7 @@ fun ProGate(
                             text = lockedTitle ?: stringResource(R.string.expressive_pro_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(Modifier.width(8.dp))
                         ProBadge()
@@ -128,7 +126,7 @@ fun ProGate(
                     Text(
                         text = lockedDescription ?: stringResource(R.string.expressive_pro_locked_customization),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 startWidget = {
@@ -145,6 +143,14 @@ fun ProGate(
                     }
                 },
             )
+        }
+
+        if (inGroup) {
+            lockedRow()
+        } else {
+            PreferenceGroup(modifier = modifier) {
+                lockedRow()
+            }
         }
 
         if (showRedeemDialog) {

@@ -1,14 +1,13 @@
 package app.lawnchair.ui.preferences.pro
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,9 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import app.lawnchair.pro.proManager
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
 import com.android.launcher3.util.MSDLPlayerWrapper
 import com.google.android.msdl.data.model.MSDLToken
@@ -61,20 +59,30 @@ fun ProBannerPreference(
 
     var showRedeemDialog by remember { mutableStateOf(initialKeyToRedeem.isNotBlank()) }
     val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(context)
+    val contentColor = when {
+        isCakey -> MaterialTheme.colorScheme.onTertiaryContainer
+        isPro -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryContentColor = when {
+        isCakey -> MaterialTheme.colorScheme.onTertiaryContainer
+        isPro -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     PreferenceGroup(
         modifier = modifier,
     ) {
         PreferenceTemplate(
-            modifier = Modifier.clickable {
+            onClick = {
                 mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
                 showRedeemDialog = true
             },
             colors = ListItemDefaults.segmentedColors(
                 containerColor = when {
-                    isCakey -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-                    isPro -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                    else -> MaterialTheme.colorScheme.surfaceContainer
+                    isCakey -> MaterialTheme.colorScheme.tertiaryContainer
+                    isPro -> MaterialTheme.colorScheme.primaryContainer
+                    else -> preferenceGroupColor()
                 },
             ),
             title = {
@@ -87,16 +95,18 @@ fun ProBannerPreference(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(8.dp))
                     if (isCakey) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .height(20.dp)
+                                .defaultMinSize(minHeight = 20.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.tertiary)
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.cakey_edition_badge),
@@ -108,10 +118,10 @@ fun ProBannerPreference(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .height(20.dp)
+                                .defaultMinSize(minHeight = 20.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
                                 text = if (proManager.isIncludedWithRom) {
@@ -149,7 +159,7 @@ fun ProBannerPreference(
                         else -> stringResource(R.string.expressive_pro_free_desc)
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryContentColor,
                 )
             },
             startWidget = {
@@ -164,8 +174,8 @@ fun ProBannerPreference(
                             else -> Icons.Rounded.Star
                         },
                         tint = when {
-                            isCakey -> MaterialTheme.colorScheme.tertiary
-                            isPro -> MaterialTheme.colorScheme.primary
+                            isCakey -> MaterialTheme.colorScheme.onTertiaryContainer
+                            isPro -> MaterialTheme.colorScheme.onPrimaryContainer
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         contentDescription = null,
@@ -176,7 +186,7 @@ fun ProBannerPreference(
             endWidget = {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = secondaryContentColor,
                     contentDescription = null,
                 )
             },

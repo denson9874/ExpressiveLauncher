@@ -356,10 +356,11 @@ fun About(
                     stringResource(R.string.legal),
                 )
             }
+            val hasPrivacyPolicy = BuildConfig.PRIVACY_POLICY_URL.isNotBlank()
             item {
                 PreferenceGroupItem(
                     cutTop = false,
-                    cutBottom = true,
+                    cutBottom = hasPrivacyPolicy,
                 ) {
                     NavigationActionPreference(
                         label = stringResource(id = R.string.acknowledgements),
@@ -367,10 +368,10 @@ fun About(
                     )
                 }
             }
-            item {
-                Spacer(Modifier.height(2.dp))
-            }
-            if (BuildConfig.PRIVACY_POLICY_URL.isNotBlank()) {
+            if (hasPrivacyPolicy) {
+                item {
+                    Spacer(Modifier.height(2.dp))
+                }
                 item {
                     PreferenceGroupItem(
                         cutTop = true,

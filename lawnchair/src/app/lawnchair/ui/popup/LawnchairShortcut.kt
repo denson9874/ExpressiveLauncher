@@ -1,7 +1,6 @@
 package app.lawnchair.ui.popup
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.app.AppGlobals
 import android.content.ComponentName
 import android.content.Context
@@ -21,6 +20,15 @@ import android.util.Log
 import android.view.View
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairLauncher
@@ -28,6 +36,7 @@ import app.lawnchair.override.CustomizeAppDialog
 import app.lawnchair.override.CustomizeShortcutDialog
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawerAppListToFolder
 import app.lawnchair.views.ComposeBottomSheet
@@ -348,6 +357,7 @@ class LawnchairShortcut {
         itemInfo,
         originalView,
     ) {
+        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
         @SuppressLint("NewApi")
         override fun onClick(view: View) {
             val context = view.context
@@ -357,33 +367,52 @@ class LawnchairShortcut {
                     val pm = context.packageManager
                     pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
                 }.getOrDefault(packageName)
-            AlertDialog.Builder(context)
-                .setIcon(R.drawable.ic_hourglass_top)
-                .setTitle(context.getString(R.string.pause_apps_dialog_title, appLabel))
-                .setMessage(context.getString(R.string.pause_apps_dialog_message, appLabel))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.pause) { _, _ ->
-                    try {
-                        AppGlobals.getPackageManager().setPackagesSuspendedAsUser(
-                            arrayOf(mItemInfo.targetComponent?.packageName ?: ""),
-                            true, null, null,
-                            SuspendDialogInfo.Builder()
-                                .setIcon(R.drawable.ic_hourglass_top)
-                                .setTitle(R.string.paused_apps_dialog_title)
-                                .setMessage(R.string.paused_apps_dialog_message)
-                                .setNeutralButtonAction(SuspendDialogInfo.BUTTON_ACTION_UNSUSPEND)
-                                .build(),
-                            0,
-                            context.opPackageName,
-                            context.userId,
-                            mItemInfo.user.identifier,
-                        )
-                    } catch (e: Throwable) {
-                        Log.e("LawnchairShortcut", "Failed to pause app", e)
-                    }
-                }
-                .show()
             AbstractFloatingView.closeAllOpenViews(mTarget)
+            ComposeBottomSheet.show(mTarget) {
+                ModalBottomSheetContent(
+                    title = {
+                        Text(text = stringResource(R.string.pause_apps_dialog_title, appLabel))
+                    },
+                    text = {
+                        Text(text = stringResource(R.string.pause_apps_dialog_message, appLabel))
+                    },
+                    buttons = {
+                        OutlinedButton(
+                            onClick = { close(true) },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(text = stringResource(android.R.string.cancel))
+                        }
+                        Spacer(modifier = Modifier.requiredWidth(8.dp))
+                        Button(
+                            onClick = {
+                                try {
+                                    AppGlobals.getPackageManager().setPackagesSuspendedAsUser(
+                                        arrayOf(packageName),
+                                        true, null, null,
+                                        SuspendDialogInfo.Builder()
+                                            .setIcon(R.drawable.ic_hourglass_top)
+                                            .setTitle(R.string.paused_apps_dialog_title)
+                                            .setMessage(R.string.paused_apps_dialog_message)
+                                            .setNeutralButtonAction(SuspendDialogInfo.BUTTON_ACTION_UNSUSPEND)
+                                            .build(),
+                                        0,
+                                        context.opPackageName,
+                                        context.userId,
+                                        mItemInfo.user.identifier,
+                                    )
+                                } catch (e: Throwable) {
+                                    Log.e("LawnchairShortcut", "Failed to pause app", e)
+                                }
+                                close(true)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(text = stringResource(R.string.pause))
+                        }
+                    },
+                )
+            }
         }
     }
 

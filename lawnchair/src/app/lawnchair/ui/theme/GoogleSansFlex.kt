@@ -11,30 +11,42 @@ import com.android.launcher3.R
 
 // Thanks https://gitlab.com/nongthaihoang/google-sans-prime/-/commit/0f7b9d29f6ffe5005d22d81af264a86106f2450d
 @OptIn(ExperimentalTextApi::class)
+private fun googleSansFlexFont(
+    fontWeight: FontWeight,
+    axisWeight: Int,
+    opticalSize: TextUnit,
+    emphasized: Boolean,
+): Font = Font(
+    resId = R.font.googlesansflex_variable,
+    weight = fontWeight,
+    variationSettings = if (emphasized) {
+        FontVariation.Settings(
+            FontVariation.weight(axisWeight),
+            ExtendedFontVariation.round(100),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
+            FontVariation.opticalSizing(opticalSize),
+        )
+    } else {
+        FontVariation.Settings(
+            FontVariation.weight(axisWeight),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
+            FontVariation.opticalSizing(opticalSize),
+        )
+    },
+)
+
+@OptIn(ExperimentalTextApi::class)
 private fun googleSansFlexFamily(
     weight: FontWeight,
     opticalSize: TextUnit,
     emphasized: Boolean = false,
 ): FontFamily = FontFamily(
-    Font(
-        R.font.googlesansflex_variable,
-        variationSettings = if (emphasized) {
-            FontVariation.Settings(
-                FontVariation.weight(weight.weight),
-                ExtendedFontVariation.round(100),
-                FontVariation.width(100f),
-                FontVariation.grade(0),
-                FontVariation.opticalSizing(opticalSize),
-            )
-        } else {
-            FontVariation.Settings(
-                FontVariation.weight(weight.weight),
-                FontVariation.width(100f),
-                FontVariation.grade(0),
-                FontVariation.opticalSizing(opticalSize),
-            )
-        },
-    ),
+    googleSansFlexFont(FontWeight.Normal, maxOf(FontWeight.Normal.weight, weight.weight), opticalSize, emphasized),
+    googleSansFlexFont(FontWeight.Medium, maxOf(FontWeight.Medium.weight, weight.weight), opticalSize, emphasized),
+    googleSansFlexFont(FontWeight.SemiBold, maxOf(FontWeight.SemiBold.weight, weight.weight), opticalSize, emphasized),
+    googleSansFlexFont(FontWeight.Bold, maxOf(FontWeight.Bold.weight, weight.weight), opticalSize, emphasized),
 )
 
 object GoogleSansFlex {

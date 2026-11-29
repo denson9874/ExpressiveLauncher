@@ -3,6 +3,8 @@ package app.lawnchair.ui.preferences.components.reorderable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,6 +16,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,11 +42,12 @@ import androidx.compose.ui.unit.dp
 import app.lawnchair.ui.OverflowMenu
 import app.lawnchair.ui.OverflowMenuScope
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
-import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceLazyColumn
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
+import app.lawnchair.ui.theme.ExpressiveGroupInnerCornerRadius
+import app.lawnchair.ui.theme.ExpressiveGroupOuterCornerRadius
 import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -359,9 +363,13 @@ object PositionalListDefaults {
     }
 
     fun containerShape(isFirst: Boolean, isLast: Boolean, isSelfDragging: Boolean): Shape {
-        val top = if (!isFirst) 0.dp else 12.dp
-        val bottom = if (!isLast) 0.dp else 12.dp
-        return if (isSelfDragging) RoundedCornerShape(12.dp) else RoundedCornerShape(top, top, bottom, bottom)
+        val top = if (!isFirst) ExpressiveGroupInnerCornerRadius else ExpressiveGroupOuterCornerRadius
+        val bottom = if (!isLast) ExpressiveGroupInnerCornerRadius else ExpressiveGroupOuterCornerRadius
+        return if (isSelfDragging) {
+            RoundedCornerShape(ExpressiveGroupOuterCornerRadius)
+        } else {
+            RoundedCornerShape(top, top, bottom, bottom)
+        }
     }
 }
 
@@ -490,6 +498,7 @@ private fun <T, K : Any> Modifier.semanticReorderActions(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T, K : Any> ReorderableCollectionItemScope.ReorderableItemContainer(
     item: PositionalListItem<T, K>,
@@ -514,9 +523,10 @@ private fun <T, K : Any> ReorderableCollectionItemScope.ReorderableItemContainer
 
     Surface(
         color = color,
+        shape = shape,
         modifier = modifier
             .padding(horizontal = 16.dp)
-            .clip(shape),
+            .padding(bottom = if (!isLast) ListItemDefaults.SegmentedGap else 0.dp),
     ) {
         Column {
             content(
@@ -539,7 +549,6 @@ private fun <T, K : Any> ReorderableCollectionItemScope.ReorderableItemContainer
                     }
                 },
             )
-            if (!isSelfDragging && !isLast) PreferenceDivider(startIndent = 40.dp)
         }
     }
 }
@@ -580,7 +589,7 @@ fun <T, K : Any> PositionalListOverflowMenu(
 
         extraItems(::hideMenu)
 
-        PreferenceDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         DropdownMenuItem(
             text = { Text(stringResource(R.string.action_reset)) },

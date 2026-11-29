@@ -42,8 +42,7 @@ import com.android.launcher3.widgetpicker.listeners.WidgetPickerDragItemListener
 import com.android.launcher3.widgetpicker.shared.model.HostConstraint
 import com.android.launcher3.widgetpicker.shared.model.WidgetHostInfo
 import com.android.launcher3.widgetpicker.shared.model.isAppWidget
-import com.android.launcher3.widgetpicker.theme.darkWidgetPickerColors
-import com.android.launcher3.widgetpicker.theme.lightWidgetPickerColors
+import com.android.launcher3.widgetpicker.theme.expressiveWidgetPickerColors
 import com.android.launcher3.widgetpicker.ui.WidgetInteractionInfo
 import com.android.launcher3.widgetpicker.ui.WidgetPickerEventListeners
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerTheme
@@ -86,14 +85,9 @@ constructor(
                 val view = LocalView.current
 
                 val darkTheme = isSelectedThemeDark
-                val widgetPickerColors =
-                    if (darkTheme) {
-                        darkWidgetPickerColors()
-                    } else {
-                        lightWidgetPickerColors()
-                    }
 
                 LawnchairTheme(darkTheme = darkTheme) {
+                    val widgetPickerColors = expressiveWidgetPickerColors()
                     WidgetPickerTheme(colors = widgetPickerColors) {
                         val eventListeners = remember { callbacks }
                         fullWidgetsCatalog.Content(eventListeners)

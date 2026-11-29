@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.lawnchair.ui.theme.ExpressiveGroupInnerCornerRadius
+import app.lawnchair.ui.theme.preferenceGroupColor
 
 /***
  * A template used to create most preference-related components in the Preference UI.
@@ -54,8 +55,8 @@ fun PreferenceTemplate(
     },
     onClick: (() -> Unit)? = null,
     colors: ListItemColors = ListItemDefaults.segmentedColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = preferenceGroupColor(),
+        disabledContainerColor = preferenceGroupColor(),
     ),
     interactionSource: MutableInteractionSource? = null,
 ) {

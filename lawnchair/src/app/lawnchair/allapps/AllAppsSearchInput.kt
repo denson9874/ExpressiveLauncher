@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Build
 import android.provider.SearchRecentSuggestions
 import android.text.Selection
 import android.text.SpannableStringBuilder
@@ -16,11 +17,10 @@ import android.util.FloatProperty
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewTreeObserver
-import android.view.animation.DecelerateInterpolator
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +77,7 @@ import com.android.launcher3.util.Themes
 import com.android.systemui.shared.system.BlurUtils
 import com.google.android.msdl.data.model.MSDLToken
 import java.util.Locale
+import java.util.function.Consumer
 import kotlin.math.max
 import kotlinx.coroutines.launch
 
@@ -120,11 +121,15 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     private var canShowHint = false
     private var queryEmpty by mutableStateOf(true)
 
-    private var bgAlphaState by mutableFloatStateOf(1f)
-    private val supportBlur = BlurUtils.supportsBlursOnWindows()
-    private val bgAlphaAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 300
-        interpolator = DecelerateInterpolator()
+    private val blurHardwareSupported = BlurUtils.supportsBlursOnWindows()
+    private var supportBlur by mutableStateOf(
+        blurHardwareSupported && (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled != false
+            ),
+    )
+    private val crossWindowBlurListener = Consumer<Boolean> { enabled ->
+        supportBlur = blurHardwareSupported && enabled
     }
     private var bgVisible = true
     private var bgAlpha = 1f
@@ -197,7 +202,6 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         super.onFinishInflate()
 
         setupPadding()
-        bgAlphaAnimator.addUpdateListener { updateBgAlpha() }
 
         hint = ViewCompat.requireViewById(this, R.id.hint)
 
@@ -499,6 +503,13 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             appsView.appsStore?.addUpdateListener(this)
         }
         viewTreeObserver.addOnGlobalLayoutListener(this)
+        if (blurHardwareSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wm = context.getSystemService(WindowManager::class.java)
+            if (wm != null) {
+                supportBlur = wm.isCrossWindowBlurEnabled
+                runCatching { wm.addCrossWindowBlurEnabledListener(crossWindowBlurListener) }
+            }
+        }
 
         // Pre-draw retries until both Compose-required owners belong to the final attached tree.
         scheduleQsbCompositionRecreation()
@@ -506,6 +517,12 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
 
     override fun onDetachedFromWindow() {
         removeQsbCompositionPreDrawListener()
+        if (blurHardwareSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val wm = context.getSystemService(WindowManager::class.java)
+            if (wm != null) {
+                runCatching { wm.removeCrossWindowBlurEnabledListener(crossWindowBlurListener) }
+            }
+        }
         super.onDetachedFromWindow()
         launcher.deviceProfile.inv.removeOnChangeListener(this)
         if (::appsView.isInitialized) {
@@ -613,35 +630,12 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     override fun getEditText() = input
 
     override fun setBackgroundVisibility(visible: Boolean, maxAlpha: Float) {
-        if (!ValueAnimator.areAnimatorsEnabled()) {
-            bgAlphaAnimator.cancel()
-            bgVisible = visible
-            bgAlpha = maxAlpha
-            bgAlphaState = if (visible) maxAlpha else 0f
-            return
-        }
-        if (bgVisible != visible) {
-            bgVisible = visible
-            bgAlpha = maxAlpha
-            if (visible) {
-                bgAlphaAnimator.start()
-            } else {
-                bgAlphaAnimator.reverse()
-            }
-        } else if (bgAlpha != maxAlpha && !bgAlphaAnimator.isRunning && visible) {
-            bgAlpha = maxAlpha
-            bgAlphaAnimator.setCurrentFraction(maxAlpha)
-            updateBgAlpha()
-        }
+        bgVisible = visible
+        bgAlpha = maxAlpha
     }
 
     override fun getBackgroundVisibility(): Boolean {
         return bgVisible
-    }
-
-    private fun updateBgAlpha() {
-        val fraction = bgAlphaAnimator.animatedFraction
-        bgAlphaState = Utilities.mapRange(fraction, 0f, bgAlpha)
     }
 
     override fun onIdpChanged(modelPropertiesChanged: Boolean) {

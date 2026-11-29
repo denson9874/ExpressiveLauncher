@@ -188,6 +188,11 @@ public class SplitInstructionsView extends LinearLayout {
         }
 
         float restingY = getTranslationY();
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            setTranslationY(restingY);
+            mIsCurrentlyAnimating = false;
+            return;
+        }
         float bounceToY = restingY - Utilities.dpToPx(BOUNCE_HEIGHT);
         PendingAnimation anim = new PendingAnimation(BOUNCE_DURATION);
         // Animate the view lifting up to a higher position

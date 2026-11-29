@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lawnchair.ui.theme.ExpressiveGroupInnerCornerRadius
 import app.lawnchair.ui.theme.ExpressiveGroupOuterCornerRadius
+import app.lawnchair.ui.theme.preferenceGroupColor
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun LazyListScope.preferenceGroupItems(
@@ -112,7 +113,7 @@ fun PreferenceGroupItem(
     Surface(
         modifier = modifier.padding(horizontal = 16.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = preferenceGroupColor(),
     ) {
         content()
     }

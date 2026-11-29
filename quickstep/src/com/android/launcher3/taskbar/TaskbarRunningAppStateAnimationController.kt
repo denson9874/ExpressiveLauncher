@@ -19,6 +19,7 @@ package com.android.launcher3.taskbar
 import android.animation.AnimatorSet
 import android.animation.ArgbEvaluator
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color.TRANSPARENT
 import android.util.FloatProperty
@@ -129,7 +130,7 @@ class TaskbarRunningAppStateAnimationController(context: Context) {
 
         cancelAnimation(btv)
         btv.runningAppState = runningState
-        if (!animate) return applyRunningState(btv)
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) return applyRunningState(btv)
 
         val isPinnedApp = btv.tag is TaskItemInfo
         if (

@@ -1,12 +1,16 @@
 package app.lawnchair.views.component
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.android.launcher3.R
 import com.android.launcher3.util.Themes
 
@@ -57,17 +61,48 @@ class IconFrame @JvmOverloads constructor(
     }
 
     /**
+     * Set the icon tint color explicitly.
+     */
+    fun setIconTint(@ColorInt tintColor: Int) {
+        imageView.imageTintList = ColorStateList.valueOf(tintColor)
+    }
+
+    /**
+     * Set a circular background color and automatically select a contrasting icon tint.
+     */
+    fun setCircularBackground(@ColorInt bgColor: Int) {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(bgColor)
+        }
+        applyContrastingTint(bgColor)
+    }
+
+    /**
      * Set the background color and corner radius of the FrameLayout.
      *
      * @param bgColor The background color.
      * @param cornerRadius The corner radius in pixels.
      */
-    fun setBackgroundWithRadius(bgColor: Int, cornerRadius: Float) {
+    fun setBackgroundWithRadius(@ColorInt bgColor: Int, cornerRadius: Float) {
         val backgroundDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(bgColor)
             this.cornerRadius = cornerRadius
         }
         background = backgroundDrawable
+        applyContrastingTint(bgColor)
+    }
+
+    private fun applyContrastingTint(@ColorInt bgColor: Int) {
+        val opaqueBg = ColorUtils.setAlphaComponent(bgColor, 255)
+        val tint = if (ColorUtils.calculateContrast(Color.BLACK, opaqueBg) >=
+            ColorUtils.calculateContrast(Color.WHITE, opaqueBg)
+        ) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
+        imageView.imageTintList = ColorStateList.valueOf(tint)
     }
 }

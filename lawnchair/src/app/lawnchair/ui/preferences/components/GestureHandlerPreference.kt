@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.gestures.config.GestureHandlerOption
 import app.lawnchair.gestures.config.buildConfigFrom
@@ -35,7 +35,7 @@ import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.ModalBottomSheetContent
-import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
+import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.settingsSearchTarget
 import app.lawnchair.ui.util.LocalBottomSheetHandler
@@ -87,27 +87,31 @@ fun GestureHandlerPreference(
                         }
                     },
                 ) {
-                    LazyColumn {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    ) {
                         itemsIndexed(newOptions) { index, option ->
-                            if (index > 0) {
-                                PreferenceDivider(startIndent = 40.dp)
-                            }
                             val selected = currentConfig::class.java == option.configClass
-                            PreferenceTemplate(
-                                title = { Text(option.getLabel(context)) },
-                                onClick = {
-                                    bottomSheetHandler.hide()
-                                    mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
-                                    onSelect(option)
-                                },
-                                startWidget = {
-                                    RadioButton(
-                                        selected = selected,
-                                        onClick = null,
-                                    )
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            )
+                            PreferenceGroupItem(
+                                cutTop = index > 0,
+                                cutBottom = index < newOptions.lastIndex,
+                            ) {
+                                PreferenceTemplate(
+                                    title = { Text(option.getLabel(context)) },
+                                    onClick = {
+                                        bottomSheetHandler.hide()
+                                        mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+                                        onSelect(option)
+                                    },
+                                    startWidget = {
+                                        RadioButton(
+                                            selected = selected,
+                                            onClick = null,
+                                        )
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                )
+                            }
                         }
                     }
                 }

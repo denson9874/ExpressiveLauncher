@@ -61,7 +61,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <Button
+        <app.lawnchair.views.CustomButton
             android:id="@+id/action_split"
             style="@style/OverviewActionButton"
             android:layout_width="wrap_content"

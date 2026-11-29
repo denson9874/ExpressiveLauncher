@@ -73,23 +73,23 @@ fun SwitchPreferenceWithPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SwitchPreferencePreviewCard(
                 label = disabledLabel,
                 isSelected = !checked,
                 onClick = { onCheckedChange(false) },
                 enabled = enabled,
-
+                modifier = Modifier.weight(1f),
             ) {
                 disabledContent()
             }
-            Spacer(Modifier.width(16.dp))
             SwitchPreferencePreviewCard(
                 label = enabledLabel,
                 isSelected = checked,
                 onClick = { onCheckedChange(true) },
                 enabled = enabled,
+                modifier = Modifier.weight(1f),
             ) {
                 enabledContent()
             }
@@ -121,7 +121,8 @@ fun SwitchPreferencePreviewCard(
     ) {
         Box(
             modifier = Modifier
-                .size(160.dp, 120.dp)
+                .fillMaxWidth()
+                .height(120.dp)
                 .clip(MaterialTheme.shapes.large)
                 .background(backgroundColor)
                 .clickable { if (enabled) onClick() }

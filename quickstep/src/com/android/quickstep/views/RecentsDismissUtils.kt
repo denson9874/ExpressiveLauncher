@@ -16,6 +16,7 @@
 
 package com.android.quickstep.views
 
+import android.animation.ValueAnimator
 import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.view.View
 import androidx.core.graphics.toRectF
@@ -713,13 +714,17 @@ constructor(
         }
         // Animate alpha of clear all if translating grid to hide it.
         if (recentsView.isClearAllHidden) {
-            SpringAnimation(
-                    recentsView.clearAllButton,
-                    FloatPropertyCompat.createFloatPropertyCompat(ClearAllButton.DISMISS_ALPHA),
-                )
-                .setSpring(createExpressiveDismissAlphaSpringForce())
-                .addEndListener { _, _, _, _ -> recentsView.clearAllButton.dismissAlpha = 1f }
-                .animateToFinalPosition(0f)
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                recentsView.clearAllButton.dismissAlpha = 1f
+            } else {
+                SpringAnimation(
+                        recentsView.clearAllButton,
+                        FloatPropertyCompat.createFloatPropertyCompat(ClearAllButton.DISMISS_ALPHA),
+                    )
+                    .setSpring(createExpressiveDismissAlphaSpringForce())
+                    .addEndListener { _, _, _, _ -> recentsView.clearAllButton.dismissAlpha = 1f }
+                    .animateToFinalPosition(0f)
+            }
         }
         return gridEndSpringSet
     }
@@ -1243,9 +1248,18 @@ constructor(
                 onEnd()
                 return this
             }
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                snapToEnd()
+                return this
+            }
             driverSpring.start()
             startListenerSet.forEach { it() }
             return this
+        }
+
+        private fun snapToEnd() {
+            trackedSpringSets.forEach { it.snapToEnd() }
+            onEnd()
         }
 
         private fun onEnd() {

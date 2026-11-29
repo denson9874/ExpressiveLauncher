@@ -218,14 +218,14 @@ private fun WallpaperCarouselPreview(modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .size(height),
         ) {}
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .height(height)
                 .width(width),
         ) {}
@@ -233,7 +233,7 @@ private fun WallpaperCarouselPreview(modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .height(height)
                 .width(width),
         ) {}

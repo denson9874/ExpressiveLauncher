@@ -65,6 +65,7 @@ import app.lawnchair.LawnchairLauncher
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.observeAsState
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.preferences2.asState
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.ui.OverflowMenuGrouped
@@ -215,7 +216,7 @@ fun PreferencesDashboard(
                 isSelected = currentRoute is WidgetPreferencesRoute,
             )
 
-            val isSmartspaceEnabled = prefs2.enableSmartspace.firstCached()
+            val isSmartspaceEnabled by prefs2.enableSmartspace.asState()
             PreferenceCategory(
                 label = stringResource(id = R.string.smartspace_widget),
                 description = stringResource(R.string.smartspace_widget_description),
@@ -247,7 +248,7 @@ fun PreferencesDashboard(
             PreferenceCategory(
                 label = stringResource(R.string.advanced),
                 description = stringResource(R.string.advanced_settings_description),
-                iconResource = R.drawable.ic_general,
+                iconResource = R.drawable.ic_advanced,
                 onNavigate = { advancedExpanded = !advancedExpanded },
                 isSelected = currentRoute in advancedRoutes,
             )
@@ -356,7 +357,7 @@ fun RowScope.PreferencesOverflowMenu(
         ClickableIcon(
             imageVector = Icons.Rounded.Build,
             onClick = { onNavigate(DebugMenu) },
-            contentDescription = "Debug menu",
+            contentDescription = stringResource(R.string.debug_menu_label),
             modifier = Modifier.addIf(currentRoute == DebugMenu) {
                 Modifier
                     .clip(highlightShape)
@@ -454,6 +455,8 @@ fun PreferencesDebugWarning(
         colors = ListItemDefaults.segmentedColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
         ),
+        iconTint = MaterialTheme.colorScheme.onErrorContainer,
+        textColor = MaterialTheme.colorScheme.onErrorContainer,
     )
 }
 
@@ -467,7 +470,7 @@ fun PreferencesSetDefaultLauncherWarning(
     Surface(
         modifier = modifier.padding(horizontal = 16.dp),
         shape = ExpressiveGroupShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         PreferenceTemplate(
             modifier = Modifier,

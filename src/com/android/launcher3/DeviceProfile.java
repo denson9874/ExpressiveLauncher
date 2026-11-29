@@ -39,6 +39,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
@@ -53,6 +54,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import androidx.core.content.res.ResourcesCompat;
+import androidx.core.graphics.ColorUtils;
 import app.lawnchair.DeviceProfileOverrides.TextFactors;
 import com.android.launcher3.CellLayout.ContainerType;
 import com.android.launcher3.DevicePaddings.DevicePadding;
@@ -794,6 +796,15 @@ public class DeviceProfile {
             countColor = isDark
                     ? counterColorOption.getColorPreferenceEntry().getDarkColor().invoke(context)
                     : counterColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+            // DotRenderer computes default counter contrast against params.dotColor rather than
+            // the custom dotColor override. Pre-compute a WCAG-contrasting text color here when a
+            // custom dot color is active so we never need to fork the external systemui submodule.
+            if (countColor == 0 && dotColor != 0) {
+                int opaqueDotColor = ColorUtils.setAlphaComponent(dotColor, 255);
+                double whiteContrast = ColorUtils.calculateContrast(Color.WHITE, opaqueDotColor);
+                double blackContrast = ColorUtils.calculateContrast(Color.BLACK, opaqueDotColor);
+                countColor = whiteContrast >= blackContrast ? Color.WHITE : Color.BLACK;
+            }
         }
 
         // This is done last, after iconSizePx is calculated above.

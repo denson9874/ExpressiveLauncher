@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -51,8 +51,8 @@ import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.components.controls.getSteps
 import app.lawnchair.ui.preferences.components.controls.snapSliderValue
 import app.lawnchair.ui.preferences.components.layout.BottomSpacer
-import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
+import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.pro.ProGate
@@ -328,9 +328,17 @@ private fun CornerSlider(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = label)
+                Text(
+                    text = label,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                    LocalTextStyle provides LocalTextStyle.current.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                 ) {
                     val valueText = stringResource(
                         id = R.string.n_percent,
@@ -354,7 +362,6 @@ private fun CornerSlider(
                     valueRange = valueRange,
                     steps = getSteps(valueRange, step),
                     modifier = Modifier
-                        .height(24.dp)
                         .weight(1f)
                         .padding(bottom = 8.dp),
                 )
@@ -379,31 +386,35 @@ private fun CornerSlider(
                                     }
                                 },
                             ) {
-                                LazyColumn {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                                ) {
                                     itemsIndexed(options) { index, option ->
-                                        if (index > 0) {
-                                            PreferenceDivider(startIndent = 40.dp)
-                                        }
                                         val selected = cornerShape::class.java == option::class.java
-                                        PreferenceTemplate(
-                                            title = {
-                                                Text(
-                                                    text = option.getLabel(),
-                                                )
-                                            },
-                                            startWidget = {
-                                                RadioButton(
-                                                    selected = selected,
-                                                    onClick = null,
-                                                )
-                                            },
-                                            onClick = {
-                                                mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
-                                                bottomSheetHandler.hide()
-                                                onCornerShapeChange(option)
-                                            },
-                                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                        )
+                                        PreferenceGroupItem(
+                                            cutTop = index > 0,
+                                            cutBottom = index < options.lastIndex,
+                                        ) {
+                                            PreferenceTemplate(
+                                                title = {
+                                                    Text(
+                                                        text = option.getLabel(),
+                                                    )
+                                                },
+                                                startWidget = {
+                                                    RadioButton(
+                                                        selected = selected,
+                                                        onClick = null,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    mMSDLPlayerWrapper.playToken(MSDLToken.TAP_LOW_EMPHASIS)
+                                                    bottomSheetHandler.hide()
+                                                    onCornerShapeChange(option)
+                                                },
+                                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                            )
+                                        }
                                     }
                                 }
                             }

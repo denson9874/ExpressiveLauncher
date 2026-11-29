@@ -49,6 +49,7 @@ import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.root.RootHelperManager
 import app.lawnchair.root.RootNotAvailableException
+import app.lawnchair.theme.PureBlackTheme
 import app.lawnchair.theme.StatusBarBackgroundPolicy
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.ui.popup.LauncherOptionsPopup
@@ -152,6 +153,11 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     private lateinit var colorScheme: ColorScheme
+    private var pureBlackEnabled = false
+    private var isDarkTheme = false
+    private val themeChangeListener = ThemeProvider.ColorSchemeChangeListener {
+        updateTheme()
+    }
 
     // L04b: set while Gestures > Back button has an action, so a back swipe on Home runs it.
     private var hasBackButtonAction = false
@@ -265,6 +271,9 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
 
         colorScheme = themeProvider.colorScheme
+        pureBlackEnabled = PureBlackTheme.isEnabled(this)
+        isDarkTheme = Utilities.isDarkTheme(this)
+        themeProvider.addListener(themeChangeListener)
 
         showQuickstepWarningIfNecessary()
 
@@ -329,11 +338,21 @@ class LawnchairLauncher : QuickstepLauncher() {
     )
 
     fun updateTheme() {
-        if (themeProvider.colorScheme != colorScheme) {
-            recreate()
+        val newPureBlack = PureBlackTheme.isEnabled(this)
+        val newIsDark = Utilities.isDarkTheme(this)
+        if (themeProvider.colorScheme != colorScheme ||
+            newPureBlack != pureBlackEnabled ||
+            newIsDark != isDarkTheme
+        ) {
+            recreateIfNotScheduled()
         } else {
             mWallpaperThemeManager.updateTheme()
         }
+    }
+
+    override fun onDestroy() {
+        themeProvider.removeListener(themeChangeListener)
+        super.onDestroy()
     }
 
     override fun onStateBack() {

@@ -283,7 +283,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .height(24.dp)
                     .fillMaxWidth(0.8f)
                     .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
                         RoundedCornerShape(16.dp),
                     ),
             )
@@ -298,7 +298,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                             modifier = Modifier
                                 .size(20.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
                                     CircleShape,
                                 ),
                         )
@@ -313,7 +313,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .height(24.dp)
                     .fillMaxWidth(0.8f)
                     .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
                         RoundedCornerShape(16.dp),
                     ),
             )
@@ -331,7 +331,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                                         modifier = Modifier
                                             .size(16.dp)
                                             .background(
-                                                MaterialTheme.colorScheme.surfaceVariant,
+                                                MaterialTheme.colorScheme.surfaceContainerHighest,
                                                 CircleShape,
                                             ),
                                     )

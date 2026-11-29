@@ -238,7 +238,7 @@ class TaskMenuViewWithArrow<T> : ArrowPopup<T> where T : RecentsViewContainer, T
     override fun assignMarginsAndBackgrounds(viewGroup: ViewGroup) {
         assignMarginsAndBackgrounds(
             this,
-            ColorTokens.Surface.resolveColor(context)
+            ColorTokens.PopupColorPrimary.resolveColor(context)
         )
     }
 
