@@ -17,6 +17,11 @@ import app.lawnchair.util.broadcastReceiverFlow
 import app.lawnchair.util.repeatOnAttached
 import com.android.launcher3.R
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
@@ -39,6 +44,8 @@ class IcuDateTextView @JvmOverloads constructor(
     private var formatterFunction: FormatterFunction? = null
     private var isViewVisible = false
     private val ticker = Runnable { onTimeTick() }
+    private var visibilityScope: CoroutineScope? = null
+    private var timeReceiverJob: Job? = null
 
     init {
         repeatOnAttached {
@@ -67,14 +74,22 @@ class IcuDateTextView @JvmOverloads constructor(
                     }
                     .launchIn(this)
             }
+        }
+    }
 
+    private fun updateTimeReceiverRegistration() {
+        if (isAttachedToWindow && isViewVisible) {
+            if (timeReceiverJob?.isActive == true) return
+            val scope = visibilityScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
+                visibilityScope = it
+            }
             val intentFilter = IntentFilter().apply {
                 addAction(Intent.ACTION_TIME_TICK)
                 addAction(Intent.ACTION_DATE_CHANGED)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }
-            broadcastReceiverFlow(context, intentFilter)
+            timeReceiverJob = broadcastReceiverFlow(context, intentFilter)
                 .onEach { intent ->
                     val isTimeTick = intent.action == Intent.ACTION_TIME_TICK
                     onTimeChanged(!isTimeTick)
@@ -82,7 +97,10 @@ class IcuDateTextView @JvmOverloads constructor(
                         rescheduleTicker(updateNow = false)
                     }
                 }
-                .launchIn(this)
+                .launchIn(scope)
+        } else {
+            timeReceiverJob?.cancel()
+            timeReceiverJob = null
         }
     }
 
@@ -225,14 +243,29 @@ class IcuDateTextView @JvmOverloads constructor(
         handler?.postAtTime(ticker, SystemClock.uptimeMillis() + delayMillis)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        isViewVisible = windowVisibility == VISIBLE && isShown
+        updateTimeReceiverRegistration()
+        rescheduleTicker(updateNow = isViewVisible)
+    }
+
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         isViewVisible = isVisible
+        updateTimeReceiverRegistration()
+        if (isVisible) {
+            onTimeChanged(true)
+        }
         rescheduleTicker(updateNow = isVisible)
     }
 
     override fun onDetachedFromWindow() {
         isViewVisible = false
+        timeReceiverJob?.cancel()
+        timeReceiverJob = null
+        visibilityScope?.cancel()
+        visibilityScope = null
         handler?.removeCallbacks(ticker)
         super.onDetachedFromWindow()
     }

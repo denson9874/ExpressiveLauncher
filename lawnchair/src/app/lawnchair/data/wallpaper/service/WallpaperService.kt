@@ -20,6 +20,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import java.io.File
 import java.io.FileOutputStream
@@ -39,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
 @LauncherAppSingleton
 class WallpaperService @Inject constructor(
     @ApplicationContext private val context: Context,
+    tracker: DaggerSingletonTracker,
 ) : SafeCloseable {
 
     private val database = AppDatabase.Companion.INSTANCE.get(context)
@@ -50,6 +52,7 @@ class WallpaperService @Inject constructor(
     val topWallpapers: StateFlow<List<Wallpaper>> = mutableTopWallpapers.asStateFlow()
 
     init {
+        tracker.addCloseable(this)
         // The launcher asks for this list while opening a popup. Observing Room once here avoids
         // the previous runBlocking database query that froze the UI thread on cold storage.
         scope.launch {
@@ -62,9 +65,15 @@ class WallpaperService @Inject constructor(
             // WallpaperManager may return null while the system wallpaper service is changing
             // state. Treat that short-lived condition as "nothing to save" instead of crashing.
             val wallpaperDrawable = getCurrentWallpaperIfAuthorized(wallpaperManager) ?: return
+            val sharedBitmap = (wallpaperDrawable as? BitmapDrawable)?.bitmap
             val currentBitmap = wallpaperDrawable.toBitmap()
-
-            val byteArray = bitmapToByteArray(currentBitmap)
+            val byteArray = try {
+                bitmapToByteArray(currentBitmap)
+            } finally {
+                if (currentBitmap !== sharedBitmap && !currentBitmap.isRecycled) {
+                    currentBitmap.recycle()
+                }
+            }
 
             saveWallpaper(byteArray)
         } catch (e: Exception) {
@@ -145,7 +154,7 @@ class WallpaperService @Inject constructor(
                 return@withLock
             }
 
-            val imagePath = saveImageToAppStorage(imageData)
+            val imagePath = saveImageToAppStorage(imageData, checksum)
             var deletedImagePath: String? = null
             database.withTransaction {
                 if (existingWallpapers.size >= MAX_WALLPAPER_HISTORY_SIZE) {
@@ -208,14 +217,13 @@ class WallpaperService @Inject constructor(
         }
     }
 
-    private fun saveImageToAppStorage(imageData: ByteArray): String {
+    private fun saveImageToAppStorage(imageData: ByteArray, checksum: String): String {
         val storageDir = File(context.filesDir, "wallpapers")
         if (!storageDir.exists()) {
             storageDir.mkdirs()
         }
 
-        val imageHash = imageData.hashCode().toString()
-        val imageFile = File(storageDir, "wallpaper_$imageHash.jpg")
+        val imageFile = File(storageDir, "wallpaper_$checksum.jpg")
 
         if (!imageFile.exists()) {
             FileOutputStream(imageFile).use { fos ->

@@ -18,6 +18,8 @@ import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 
@@ -27,16 +29,21 @@ class UploaderService : Service() {
 
     @Volatile private var job: Job? = null
     private var latestStartId = 0
-    private val scope = CoroutineScope(Dispatchers.IO) + CoroutineName("UploaderService")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO) + CoroutineName("UploaderService")
     private val uploadQueue: Queue<BugReport> = ConcurrentLinkedQueue()
 
-    override fun onBind(intent: Intent): IBinder {
-        TODO("not implemented")
-    }
+    override fun onBind(intent: Intent): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null) return START_REDELIVER_INTENT
-        val report = intent.getParcelableExtra<BugReport>("report") ?: return START_STICKY
+        val report = intent?.getParcelableExtra<BugReport>("report")
+        if (report == null) {
+            synchronized(lock) {
+                if (job == null && uploadQueue.isEmpty()) {
+                    stopSelf(startId)
+                }
+            }
+            return START_NOT_STICKY
+        }
         synchronized(lock) {
             uploadQueue.offer(report)
             latestStartId = startId
@@ -44,7 +51,7 @@ class UploaderService : Service() {
                 job = scope.launch { startUpload() }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private suspend fun startUpload() {
@@ -109,5 +116,6 @@ class UploaderService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         job?.cancel()
+        scope.cancel()
     }
 }

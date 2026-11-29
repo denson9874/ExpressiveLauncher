@@ -16,29 +16,30 @@
 
 package app.lawnchair.util
 
-import android.util.Log
 import android.view.View
+import com.android.launcher3.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 
-inline val View.viewAttachedScope: CoroutineScope
+val View.viewAttachedScope: CoroutineScope
     get() {
-        var detached = false
-        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val existing = getTag(R.id.view_attached_scope) as? CoroutineScope
+        if (existing != null && existing.isActive) {
+            return existing
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        setTag(R.id.view_attached_scope, scope)
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                if (detached) {
-                    Log.e(
-                        "ViewExtensions",
-                        "view attached after being detached ${this@viewAttachedScope}",
-                        Throwable(),
-                    )
-                }
-            }
+            override fun onViewAttachedToWindow(v: View) = Unit
 
             override fun onViewDetachedFromWindow(v: View) {
-                detached = true
+                v.removeOnAttachStateChangeListener(this)
+                if (v.getTag(R.id.view_attached_scope) === scope) {
+                    v.setTag(R.id.view_attached_scope, null)
+                }
                 scope.cancel()
             }
         })

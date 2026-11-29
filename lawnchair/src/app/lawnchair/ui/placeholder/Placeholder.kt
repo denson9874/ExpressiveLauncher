@@ -16,6 +16,7 @@
 
 package app.lawnchair.ui.placeholder
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.MutableTransitionState
@@ -149,7 +150,7 @@ fun Modifier.placeholder(
 
     // Run the optional animation spec and update the progress if the placeholder is visible
     val animationSpec = highlight?.animationSpec
-    if (animationSpec != null && (visible || placeholderAlpha >= 0.01f)) {
+    if (animationSpec != null && (visible || placeholderAlpha >= 0.01f) && ValueAnimator.areAnimatorsEnabled()) {
         val infiniteTransition = rememberInfiniteTransition(label = "")
         highlightProgress = infiniteTransition.animateFloat(
             initialValue = 0f,
@@ -157,6 +158,8 @@ fun Modifier.placeholder(
             animationSpec = animationSpec,
             label = "",
         ).value
+    } else {
+        highlightProgress = 0f
     }
 
     val paint = remember { Paint() }

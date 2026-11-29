@@ -16,9 +16,13 @@ import androidx.annotation.VisibleForTesting
 import androidx.viewpager.widget.ViewPager
 import app.lawnchair.smartspace.model.SmartspaceTarget
 import app.lawnchair.smartspace.provider.SmartspaceProvider
-import app.lawnchair.util.repeatOnAttached
 import com.android.launcher3.R
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
@@ -40,9 +44,15 @@ class BcSmartspaceView @JvmOverloads constructor(
     internal var runningAnimation: Animator? = null
     private var animatingOldCard: View? = null
     private var animatingOverlayParent: ViewGroup? = null
+    private var isViewVisible = false
+    private var collectionScope: CoroutineScope? = null
+    private var targetsJob: Job? = null
 
     @VisibleForTesting
     internal fun getAnimatingOldCardForTesting(): View? = animatingOldCard
+
+    @VisibleForTesting
+    internal fun isCollectingTargetsForTesting(): Boolean = targetsJob?.isActive == true
 
     override fun onFinishInflate() {
         super.onFinishInflate()
@@ -73,13 +83,47 @@ class BcSmartspaceView @JvmOverloads constructor(
             }
         })
 
-        val targets = if (previewMode) provider.previewTargets else provider.targets
-        repeatOnAttached {
-            viewPager.adapter = adapter
-            targets
-                .onEach(::onSmartspaceTargetsUpdate)
-                .launchIn(this)
+        viewPager.adapter = adapter
+        if (isAttachedToWindow) {
+            isViewVisible = windowVisibility == VISIBLE && isShown
+            updateTargetsCollection()
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        isViewVisible = windowVisibility == VISIBLE && isShown
+        updateTargetsCollection()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        isViewVisible = isVisible
+        updateTargetsCollection()
+    }
+
+    private fun updateTargetsCollection() {
+        if (!::viewPager.isInitialized) return
+        if (isAttachedToWindow && isViewVisible) {
+            if (targetsJob?.isActive == true) return
+            if (viewPager.adapter !== adapter) {
+                viewPager.adapter = adapter
+            }
+            val scope = collectionScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
+                collectionScope = it
+            }
+            val targets = if (previewMode) provider.previewTargets else provider.targets
+            targetsJob = targets
+                .onEach(::onSmartspaceTargetsUpdate)
+                .launchIn(scope)
+        } else {
+            stopTargetsCollection()
+        }
+    }
+
+    private fun stopTargetsCollection() {
+        targetsJob?.cancel()
+        targetsJob = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -146,6 +190,10 @@ class BcSmartspaceView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        isViewVisible = false
+        stopTargetsCollection()
+        collectionScope?.cancel()
+        collectionScope = null
         runningAnimation?.cancel()
         clearRunningAnimationOverlay()
         super.onDetachedFromWindow()

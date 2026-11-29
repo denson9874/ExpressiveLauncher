@@ -40,6 +40,7 @@ import app.lawnchair.gestures.GestureController
 import app.lawnchair.gestures.VerticalSwipeTouchController
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.gestures.ui.LawnchairShortcutActivity
+import app.lawnchair.icons.LawnchairIconProvider
 import app.lawnchair.icons.themedIconsSupported
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.PreferenceManager
@@ -528,6 +529,16 @@ class LawnchairLauncher : QuickstepLauncher() {
         options.launchDisplayId = if (v.display != null) v.display.displayId else Display.DEFAULT_DISPLAY
         val callback = RunnableList()
         return ActivityOptionsWrapper(options, callback)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LawnchairIconProvider.setLauncherVisible(true)
+    }
+
+    override fun onStop() {
+        LawnchairIconProvider.setLauncherVisible(false)
+        super.onStop()
     }
 
     override fun onResume() {

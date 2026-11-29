@@ -45,12 +45,19 @@ public class LauncherClientService extends BaseClientService {
     @Override
     protected boolean shouldAutoReconnect() {
         LauncherClient client = getClient();
-        return super.shouldAutoReconnect() && !mStopped && client != null && !client.mDestroyed;
+        return super.shouldAutoReconnect()
+                && !mStopped
+                && client != null
+                && !client.mDestroyed
+                && client.isFeedEnabled();
     }
 
     private void cleanUp() {
-        if (mStopped && mOverlay == null) {
+        if (mStopped) {
             disconnect();
+            if (mOverlay != null) {
+                setClient(null);
+            }
         }
     }
 

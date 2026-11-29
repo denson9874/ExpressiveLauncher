@@ -14,6 +14,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineName
@@ -29,9 +30,17 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.plus
 
 @LauncherAppSingleton
-class HeadlessWidgetsManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class HeadlessWidgetsManager(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val scope = MainScope() + CoroutineName("HeadlessWidgetsManager")
     private val prefs = LauncherPrefs.getDevicePrefs(context)

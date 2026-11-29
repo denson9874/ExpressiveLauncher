@@ -88,9 +88,10 @@ class ProManager(private val context: Context) {
      * Seconds used to judge expiry: a trial uses [trustedNowSeconds] so setting the clock back
      * can't stretch it; other licenses keep the plain wall clock they have always used.
      */
-    private fun nowSecondsFor(key: String): Long {
-        val trusted = trustedNowSeconds()
-        return if (isSavedTrialKey(key)) trusted else clock() / 1000L
+    private fun nowSecondsFor(key: String): Long = if (isSavedTrialKey(key)) {
+        trustedNowSeconds()
+    } else {
+        clock() / 1000L
     }
 
     /**

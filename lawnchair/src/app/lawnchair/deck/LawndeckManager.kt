@@ -18,13 +18,12 @@ import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.provider.RestoreDbTask
 import com.android.launcher3.util.ApplicationInfoWrapper
 import com.android.launcher3.util.ComponentKey
+import com.android.launcher3.util.Executors
 import com.android.launcher3.util.PackageManagerHelper
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class LawndeckManager(private val context: Context) {
@@ -90,7 +89,7 @@ class LawndeckManager(private val context: Context) {
 
     private fun postRestoreActions() {
         ModelDbController(context).let { RestoreDbTask.performRestore(context, it) }
-        MainScope().launch(Dispatchers.Main) {
+        Executors.MAIN_EXECUTOR.execute {
             LauncherAppState.getInstance(context).model.forceReload()
         }
     }
@@ -99,71 +98,74 @@ class LawndeckManager(private val context: Context) {
         onProgress: ((String) -> Unit)?,
         onComplete: (() -> Unit)?,
     ) {
-        val apps = launcher?.mAppsView?.appsStore?.apps ?: return
-        if (apps.isEmpty()) {
-            onComplete?.invoke()
-            return
-        }
+        var asyncScheduled = false
+        try {
+            val apps = launcher?.mAppsView?.appsStore?.apps ?: return
+            if (apps.isEmpty()) {
+                return
+            }
 
-        onProgress?.invoke("Categorizing apps...")
+            onProgress?.invoke("Categorizing apps...")
 
-        val validApps = apps.mapNotNull { it as? AppInfo }
-        val finalCategorizedApps = categorizeAppsWithSystemAndGoogle(validApps, context)
+            val validApps = apps.mapNotNull { it as? AppInfo }
+            val finalCategorizedApps = categorizeAppsWithSystemAndGoogle(validApps, context)
 
-        onProgress?.invoke("Adding apps to workspace...")
+            onProgress?.invoke("Adding apps to workspace...")
 
-        val launcher = this.launcher ?: return
-        val model = launcher.model
+            val launcher = this.launcher ?: return
+            val model = launcher.model
 
-        // Collect folders to add and count single apps
-        val foldersToAdd = mutableListOf<FolderInfo>()
-        var singleAppCount = 0
+            // Collect folders to add and count single apps
+            val foldersToAdd = mutableListOf<FolderInfo>()
+            var singleAppCount = 0
 
-        // Process each category
-        finalCategorizedApps.forEach { (category, categoryApps) ->
-            if (categoryApps.isEmpty()) return@forEach
+            // Process each category
+            finalCategorizedApps.forEach { (category, categoryApps) ->
+                if (categoryApps.isEmpty()) return@forEach
 
-            if (categoryApps.size == 1) {
-                // Single app - add directly to workspace
-                val app = categoryApps.first()
-                ItemInstallQueue.INSTANCE.get(context).queueItem(app.targetPackage, app.user)
-                singleAppCount++
-            } else {
-                // Multiple apps - create folder
-                onProgress?.invoke("Creating folder: $category...")
-                val folderInfo = createFolderInfo(category, categoryApps)
-                if (folderInfo != null) {
-                    foldersToAdd.add(folderInfo)
+                if (categoryApps.size == 1) {
+                    // Single app - add directly to workspace
+                    val app = categoryApps.first()
+                    ItemInstallQueue.INSTANCE.get(context).queueItem(app.targetPackage, app.user)
+                    singleAppCount++
+                } else {
+                    // Multiple apps - create folder
+                    onProgress?.invoke("Creating folder: $category...")
+                    val folderInfo = createFolderInfo(category, categoryApps)
+                    if (folderInfo != null) {
+                        foldersToAdd.add(folderInfo)
+                    }
                 }
             }
-        }
 
-        // Add all folders with their items to workspace using custom task
-        if (foldersToAdd.isNotEmpty()) {
-            // Wait for folder task to complete
-            model.enqueueModelUpdateTask(
-                AddFoldersWithItemsTask(foldersToAdd) {
-                    // Callback runs on UI thread from model task
-                    // Also wait for ItemInstallQueue to finish for single apps
-                    // ItemInstallQueue processes asynchronously, so we need to wait a bit
-                    if (singleAppCount > 0) {
-                        // Post to handler to give ItemInstallQueue time to process
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            // Add all folders with their items to workspace using custom task
+            if (foldersToAdd.isNotEmpty()) {
+                asyncScheduled = true
+                // Wait for folder task to complete
+                model.enqueueModelUpdateTask(
+                    AddFoldersWithItemsTask(foldersToAdd) {
+                        // Callback runs on UI thread from model task
+                        // Also wait for ItemInstallQueue to finish for single apps
+                        // ItemInstallQueue processes asynchronously, so we need to wait a bit
+                        if (singleAppCount > 0) {
+                            // Post to handler to give ItemInstallQueue time to process
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                onComplete?.invoke()
+                            }, 800) // Wait for queue to process
+                        } else {
                             onComplete?.invoke()
-                        }, 800) // Wait for queue to process
-                    } else {
-                        onComplete?.invoke()
-                    }
-                },
-            )
-        } else {
-            // No folders, but may have single apps
-            if (singleAppCount > 0) {
+                        }
+                    },
+                )
+            } else if (singleAppCount > 0) {
+                asyncScheduled = true
                 // Give ItemInstallQueue time to process
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     onComplete?.invoke()
                 }, 800) // Wait for queue to process
-            } else {
+            }
+        } finally {
+            if (!asyncScheduled) {
                 onComplete?.invoke()
             }
         }

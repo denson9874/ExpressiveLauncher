@@ -34,10 +34,12 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     private var mLauncherOverlayCallbacks: LauncherOverlayCallbacks? = null
     private var mWasOverlayAttached = false
     private var mFlags = 0
+    private var mFeedEnabled: Boolean
 
     init {
         val prefs = PreferenceManager2.getInstance(mLauncher)
         val enableFeed = prefs.enableFeed.firstCached()
+        mFeedEnabled = enableFeed
         mClient = LauncherClient(
             mLauncher,
             this,
@@ -46,12 +48,19 @@ class OverlayCallbackImpl(private val mLauncher: LawnchairLauncher) :
     }
 
     fun reconnect() {
+        if (!mFeedEnabled) return
         mClient.reconnect()
     }
 
     fun setEnableFeed(enable: Boolean) {
+        if (mFeedEnabled == enable) return
+        mFeedEnabled = enable
         mClient.setEnableFeed(enable)
-        reconnect()
+        if (enable) {
+            mClient.reconnect()
+        } else {
+            mClient.disconnectForDisabledFeed()
+        }
     }
 
     override fun onDeviceProvideChanged() {

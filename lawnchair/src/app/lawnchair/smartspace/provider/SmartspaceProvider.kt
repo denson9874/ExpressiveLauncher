@@ -16,6 +16,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -32,9 +33,17 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 
 @LauncherAppSingleton
-class SmartspaceProvider @Inject constructor(
-    @ApplicationContext private val context: Context,
+class SmartspaceProvider(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -66,7 +75,7 @@ class SmartspaceProvider @Inject constructor(
         .reduce { acc, flow -> flow.combine(acc) { a, b -> a + b } }
         .shareIn(
             scope,
-            SharingStarted.WhileSubscribed(),
+            SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L),
             replay = 1,
         )
     val targets = state
@@ -107,7 +116,9 @@ class SmartspaceProvider @Inject constructor(
     )
 
     init {
-        scope.launch { glanceMessages.enableOnceForCakey() }
+        if (!glanceMessages.isCakeyEnableOnceComplete()) {
+            scope.launch { glanceMessages.enableOnceForCakey() }
+        }
     }
 
     suspend fun startSetup(activity: Activity, lifecycle: Lifecycle) {
