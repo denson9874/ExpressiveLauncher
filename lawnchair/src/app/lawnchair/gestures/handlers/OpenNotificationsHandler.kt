@@ -18,7 +18,7 @@ class OpenNotificationsHandler(context: Context) : GestureHandler(context) {
                 .apply { isAccessible = true }
                 .invoke(context.getSystemService("statusbar"))
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(OpenNotificationsHandler::class.java.simpleName, "StatusBar reflection failed: ${e.message}")
 
             // Fallback to a11y service
             GestureWithAccessibilityHandler.onTrigger(

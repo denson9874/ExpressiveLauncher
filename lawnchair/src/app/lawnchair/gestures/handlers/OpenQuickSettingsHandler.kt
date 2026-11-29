@@ -20,7 +20,7 @@ class OpenQuickSettingsHandler(
                 .apply { isAccessible = true }
                 .invoke(context.getSystemService("statusbar"))
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(OpenQuickSettingsHandler::class.java.simpleName, "StatusBar reflection failed: ${e.message}")
 
             // Fallback to a11y service
             GestureWithAccessibilityHandler.onTrigger(

@@ -39,7 +39,17 @@ class ReloadHelper(
     private val idp: InvariantDeviceProfile
         get() = InvariantDeviceProfile.INSTANCE.get(context)
     private var tis: TouchInteractionService.TISBinder? = null
-    private val tisBinder = TISBindHelper(context) { tis = it }
+    private var tisBinder: TISBindHelper? = null
+
+    private fun getOrCreateTisBinder(): TISBindHelper {
+        return tisBinder ?: TISBindHelper(context) { tis = it }.also { tisBinder = it }
+    }
+
+    fun close() {
+        tisBinder?.onDestroy()
+        tisBinder = null
+        tis = null
+    }
 
     fun reloadGrid() {
         refreshPreferenceCache()
@@ -68,7 +78,7 @@ class ReloadHelper(
     }
 
     fun reloadTaskbar() {
-        tisBinder.runOnBindToTouchInteractionService {
+        getOrCreateTisBinder().runOnBindToTouchInteractionService {
             tis?.taskbarManager?.recreateTaskbars()
         }
     }

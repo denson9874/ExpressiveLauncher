@@ -47,6 +47,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
+import app.lawnchair.LawnchairApp;
 import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.statehandlers.DesktopVisibilityController;
@@ -113,7 +114,9 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
             mMainStagePosition.stageType = SplitConfigurationOptions.STAGE_TYPE_MAIN;
             mSideStagePosition.stageType = SplitConfigurationOptions.STAGE_TYPE_SIDE;
 
-            TaskStackChangeListeners.getInstance().registerTaskStackListener(this);
+            if (LawnchairApp.isRecentsEnabled()) {
+                TaskStackChangeListeners.getInstance().registerTaskStackListener(this);
+            }
             systemUiProxy.registerSplitScreenListener(this);
         }
 
@@ -122,7 +125,9 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
                 return;
             }
 
-            TaskStackChangeListeners.getInstance().unregisterTaskStackListener(this);
+            if (LawnchairApp.isRecentsEnabled()) {
+                TaskStackChangeListeners.getInstance().unregisterTaskStackListener(this);
+            }
             systemUiProxy.unregisterSplitScreenListener(this);
         });
 

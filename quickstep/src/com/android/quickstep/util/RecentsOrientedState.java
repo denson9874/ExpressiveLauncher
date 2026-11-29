@@ -614,22 +614,24 @@ public class RecentsOrientedState implements LauncherPrefChangeListener {
      */
     public DeviceProfile getLauncherDeviceProfile(int displayId) {
         if (displayId != DEFAULT_DISPLAY) {
-            return mContainerInterface.getCreatedContainer().getDeviceProfile();
-        } else {
-            InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(mContext);
-            Point currentSize = DisplayController.INSTANCE.get(mContext).getInfo().currentSize;
-
-            int width, height;
-            if ((mRecentsActivityRotation == ROTATION_90
-                    || mRecentsActivityRotation == ROTATION_270)) {
-                width = Math.max(currentSize.x, currentSize.y);
-                height = Math.min(currentSize.x, currentSize.y);
-            } else {
-                width = Math.min(currentSize.x, currentSize.y);
-                height = Math.max(currentSize.x, currentSize.y);
+            var createdContainer = mContainerInterface.getCreatedContainer();
+            if (createdContainer != null) {
+                return createdContainer.getDeviceProfile();
             }
-            return idp.getBestMatch(width, height, mRecentsActivityRotation);
         }
+        InvariantDeviceProfile idp = InvariantDeviceProfile.INSTANCE.get(mContext);
+        Point currentSize = DisplayController.INSTANCE.get(mContext).getInfo().currentSize;
+
+        int width, height;
+        if ((mRecentsActivityRotation == ROTATION_90
+                || mRecentsActivityRotation == ROTATION_270)) {
+            width = Math.max(currentSize.x, currentSize.y);
+            height = Math.min(currentSize.x, currentSize.y);
+        } else {
+            width = Math.min(currentSize.x, currentSize.y);
+            height = Math.max(currentSize.x, currentSize.y);
+        }
+        return idp.getBestMatch(width, height, mRecentsActivityRotation);
     }
 
     private static String nameAndAddress(Object obj) {

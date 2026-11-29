@@ -380,8 +380,9 @@ public class InvariantDeviceProfile {
         if (!displayOption.grid.name.equals(gridName)) {
             mPrefs.put(GRID_NAME, displayOption.grid.name);
         }
-        DeviceProfileOverrides.DBGridInfo dbGridInfo = DeviceProfileOverrides.INSTANCE.get(context)
-            .getGridInfo();
+        DeviceProfileOverrides.DBGridInfo dbGridInfo = DeviceProfileOverrides.isUserUnlocked(context)
+                ? DeviceProfileOverrides.INSTANCE.get(context).getGridInfo()
+                : DeviceProfileOverrides.defaultGridInfo(displayOption.grid);
         initGrid(context, displayInfo, displayOption, dbGridInfo, null);
         FileLog.d(TAG, "After initGrid:"
                 + "gridName:" + gridName
@@ -450,8 +451,10 @@ public class InvariantDeviceProfile {
         // drawer's section index is built from it.
         mLocale = context.getResources().getConfiguration().getLocales().toLanguageTags();
 
-         DeviceProfileOverrides.Options overrideOptions = DeviceProfileOverrides.INSTANCE.get(context)
-                 .getOverrides(displayOption.grid, displayInfo.getDeviceType(), previewOverrides);
+        DeviceProfileOverrides.Options overrideOptions = DeviceProfileOverrides.isUserUnlocked(context)
+                ? DeviceProfileOverrides.INSTANCE.get(context)
+                        .getOverrides(displayOption.grid, displayInfo.getDeviceType(), previewOverrides)
+                : DeviceProfileOverrides.defaultOptions(displayOption.grid);
         DisplayMetrics metrics = context.getResources().getDisplayMetrics();
         GridOption closestProfile = displayOption.grid;
         numRows = dbGridInfo.getNumRows();

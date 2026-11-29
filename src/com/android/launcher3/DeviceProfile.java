@@ -366,23 +366,37 @@ public class DeviceProfile {
             @NonNull final ViewScaleProvider viewScaleProvider,
             @NonNull final Consumer<DeviceProfile> dimensionOverrideProvider,
             boolean isTransientTaskbar, DisplayOptionSpec displayOptionSpec) {
-        mTextFactors = DeviceProfileOverrides.INSTANCE.get(context).getTextFactors();
+        boolean isUserUnlocked = DeviceProfileOverrides.isUserUnlocked(context);
+        mTextFactors = isUserUnlocked
+                ? DeviceProfileOverrides.INSTANCE.get(context).getTextFactors()
+                : DeviceProfileOverrides.defaultTextFactors();
 
-        preferenceManager2 = PreferenceManager2.INSTANCE.get(context);
-        allAppsCellHeightMultiplier = PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getDrawerCellHeightFactor());
+        preferenceManager2 = isUserUnlocked ? PreferenceManager2.INSTANCE.get(context) : null;
+        allAppsCellHeightMultiplier = preferenceManager2 != null
+                ? PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getDrawerCellHeightFactor())
+                : 1f;
         // Lawnchair: clamp the user padding factors to their slider ranges so a restored or
         // manually edited preference can't feed out-of-range values into the layout math.
-        workspacePaddingHorizontalFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getWorkspacePaddingHorizontalFactor()), 0f, 2f);
-        workspacePaddingVerticalFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getWorkspacePaddingVerticalFactor()), 0f, 2f);
-        widgetPaddingFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getWidgetPaddingFactor()), 0f, 2f);
-        drawerPaddingTopFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getDrawerPaddingTopFactor()), 1f, 2f);
-        drawerLeftRightMarginFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getDrawerLeftRightMarginFactor()), 0f, 2f);
+        workspacePaddingHorizontalFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getWorkspacePaddingHorizontalFactor()), 0f, 2f)
+                : 1f;
+        workspacePaddingVerticalFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getWorkspacePaddingVerticalFactor()), 0f, 2f)
+                : 1f;
+        widgetPaddingFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getWidgetPaddingFactor()), 0f, 2f)
+                : 1f;
+        drawerPaddingTopFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getDrawerPaddingTopFactor()), 1f, 2f)
+                : 1f;
+        drawerLeftRightMarginFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getDrawerLeftRightMarginFactor()), 0f, 2f)
+                : 1f;
         if (Math.abs(drawerLeftRightMarginFactor - 0.1f) < 0.001f) {
             drawerLeftRightMarginFactor = 1.0f;
         }
@@ -411,7 +425,8 @@ public class DeviceProfile {
         mIsScalableGrid = inv.isScalable && !isVerticalBarLayout() && !isMultiWindowMode;
         // Determine device posture.
         mInfo = info;
-        boolean isTaskBarEnabled = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableTaskbarOnPhone());
+        boolean isTaskBarEnabled = preferenceManager2 != null
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableTaskbarOnPhone());
         boolean taskbarOrBubbleBarOnPhones = enableTinyTaskbar()
                 || (enableBubbleBar() && enableBubbleBarOnPhones());
         isTaskbarPresent = isTaskBarEnabled && (mDeviceProperties.isTablet() || (taskbarOrBubbleBarOnPhones && isGestureMode))
@@ -428,8 +443,10 @@ public class DeviceProfile {
 
         workspacePageIndicatorHeight = res.getDimensionPixelSize(
                 R.dimen.workspace_page_indicator_height);
-        workspacePageIndicatorHeight *= PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getPageIndicatorHeightFactor());
+        if (preferenceManager2 != null) {
+            workspacePageIndicatorHeight *= PreferenceCacheExtensionsKt
+                    .firstCached(preferenceManager2.getPageIndicatorHeightFactor());
+        }
         mWorkspacePageIndicatorOverlapWorkspace =
                 res.getDimensionPixelSize(R.dimen.workspace_page_indicator_overlap_workspace);
 
@@ -527,12 +544,18 @@ public class DeviceProfile {
 
         workspaceCellPaddingXPx = res.getDimensionPixelSize(R.dimen.dynamic_grid_cell_padding_x);
 
-        HotseatMode hotseatMode = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode());
-        boolean isQsbEnable = hotseatMode.getLayoutResourceId() != R.layout.empty_view;
+        HotseatMode hotseatMode = preferenceManager2 != null
+                ? PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
+                : null;
+        boolean isQsbEnable = hotseatMode == null || hotseatMode.getLayoutResourceId() != R.layout.empty_view;
 
         numShownHotseatIcons = displayOptionSpec.numShownHotseatIcons;
-        numHotseatRows = Math.max(1, Math.min(2, PreferenceManager.getInstance(context).getHotseatRows().get()));
-        numHotseatPages = Math.max(1, Math.min(5, PreferenceManager.getInstance(context).getDockPages().get()));
+        numHotseatRows = isUserUnlocked
+                ? Math.max(1, Math.min(2, PreferenceManager.getInstance(context).getHotseatRows().get()))
+                : 1;
+        numHotseatPages = isUserUnlocked
+                ? Math.max(1, Math.min(5, PreferenceManager.getInstance(context).getDockPages().get()))
+                : 1;
         mHotseatColumnSpan = inv.numColumns;
 
         numShownAllAppsColumns = displayOptionSpec.numAllAppsColumns;
@@ -746,8 +769,8 @@ public class DeviceProfile {
         dimensionOverrideProvider.accept(this);
 
         // Check if notification dots should show the notification count
-        boolean showNotificationCount = PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getShowNotificationCount());
+        boolean showNotificationCount = preferenceManager2 != null
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getShowNotificationCount());
 
         // Load the default font to use on notification dots
         Typeface typeface = null;
@@ -756,13 +779,22 @@ public class DeviceProfile {
         }
 
         // Load dot color
-        ColorOption dotColorOption = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getNotificationDotColor());
-        int dotColor = dotColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+        int dotColor = 0;
+        int countColor = 0;
+        if (preferenceManager2 != null) {
+            boolean isDark = Utilities.isDarkTheme(context);
+            ColorOption dotColorOption = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getNotificationDotColor());
+            dotColor = isDark
+                    ? dotColorOption.getColorPreferenceEntry().getDarkColor().invoke(context)
+                    : dotColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
 
-        // Load counter color
-        ColorOption counterColorOption = PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getNotificationDotTextColor());
-        int countColor = counterColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+            // Load counter color
+            ColorOption counterColorOption = PreferenceCacheExtensionsKt
+                    .firstCached(preferenceManager2.getNotificationDotTextColor());
+            countColor = isDark
+                    ? counterColorOption.getColorPreferenceEntry().getDarkColor().invoke(context)
+                    : counterColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+        }
 
         // This is done last, after iconSizePx is calculated above.
         mDotRendererWorkSpace = createDotRenderer(themeManager, iconSizePx, dotRendererCache, showNotificationCount, typeface, dotColor, countColor);
@@ -909,9 +941,12 @@ public class DeviceProfile {
     /** Updates hotseatCellHeightPx and hotseatBarSizePx */
     private void updateHotseatSizes(int hotseatIconSizePx) {
         int iconTextHeight = Utilities.calculateTextHeight(iconTextSizePx);
-        boolean isLabelInDock = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableLabelInDock());
-        HotseatMode hotseatMode = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode());
-        boolean isQsbEnable = hotseatMode.getLayoutResourceId() != R.layout.empty_view;
+        boolean isLabelInDock = preferenceManager2 != null
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getEnableLabelInDock());
+        HotseatMode hotseatMode = preferenceManager2 != null
+                ? PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
+                : null;
+        boolean isQsbEnable = hotseatMode == null || hotseatMode.getLayoutResourceId() != R.layout.empty_view;
         // Ensure there is enough space for folder icons, which have a slightly larger radius.
         hotseatCellHeightPx = getIconSizeWithOverlap(hotseatIconSizePx * 2) - hotseatIconSizePx / 2;
         hotseatCellHeightPx += isLabelInDock ? iconTextHeight : 0;
@@ -920,8 +955,10 @@ public class DeviceProfile {
         
         int space = Math.abs(hotseatCellHeightPx / 2) - 16;
 
-        hotseatBarBottomSpacePx *= PreferenceCacheExtensionsKt
-            .firstCached(preferenceManager2.getHotseatBottomFactor());
+        if (preferenceManager2 != null) {
+            hotseatBarBottomSpacePx *= PreferenceCacheExtensionsKt
+                .firstCached(preferenceManager2.getHotseatBottomFactor());
+        }
 
         // Extra height needed for additional dock rows
         int extraRowsHeight = (numHotseatRows - 1) * hotseatCellHeightPx;
@@ -948,7 +985,8 @@ public class DeviceProfile {
                     + space
                     + extraRowsHeight;
         }
-        var isHotseatEnabled = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled());
+        var isHotseatEnabled = preferenceManager2 == null
+                || PreferenceCacheExtensionsKt.firstCached(preferenceManager2.isHotseatEnabled());
         if (!isHotseatEnabled) {
             hotseatBarSizePx = 0;
         }
@@ -1150,8 +1188,10 @@ public class DeviceProfile {
         iconCenterVertically = (mIsScalableGrid || mIsResponsiveGrid) && isVerticalBarLayout();
 
         if (mIsResponsiveGrid) {
-            float homeIconSizeFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                    .firstCached(preferenceManager2.getHomeIconSizeFactor()), 0.1f, 2f);
+            float homeIconSizeFactor = preferenceManager2 != null
+                    ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                            .firstCached(preferenceManager2.getHomeIconSizeFactor()), 0.1f, 2f)
+                    : 1f;
             iconSizePx = Math.round(mResponsiveWorkspaceCellSpec.getIconSize() * homeIconSizeFactor);
             iconTextSizePx = mResponsiveWorkspaceCellSpec.getIconTextSize();
             mIconDrawablePaddingOriginalPx = mResponsiveWorkspaceCellSpec.getIconDrawablePadding();
@@ -1364,8 +1404,10 @@ public class DeviceProfile {
 
         // All apps
         if (mIsResponsiveGrid) {
-            float allAppsIconSizeFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
-                    .firstCached(preferenceManager2.getDrawerIconSizeFactor()), 0.1f, 2f);
+            float allAppsIconSizeFactor = preferenceManager2 != null
+                    ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                            .firstCached(preferenceManager2.getDrawerIconSizeFactor()), 0.1f, 2f)
+                    : 1f;
             float allAppsIconTextSizeFactor = mTextFactors.getAllAppsIconTextSizeFactor();
             mAllAppsProfile = AllAppsProfile.Factory.createAllAppsWithResponsive(
                     mResponsiveAllAppsCellSpec,

@@ -364,11 +364,11 @@ public class TouchInteractionService extends Service {
          */
         @Override
         public void onAssistantOverrideInvoked(int invocationType) {
-            executeForTouchInteractionService(tis -> {
+            MAIN_EXECUTOR.execute(() -> executeForTouchInteractionService(tis -> {
                 if (!new ContextualSearchInvoker(tis).tryStartAssistOverride(invocationType)) {
                     Log.w(TAG, "Failed to invoke Assist override");
                 }
-            });
+            }));
         }
 
         @BinderThread
@@ -520,7 +520,13 @@ public class TouchInteractionService extends Service {
             // Run everything in the same main thread block to ensure the cleanup happens before
             // sending the reply.
             MAIN_EXECUTOR.execute(() -> {
-                executeForTaskbarManager(TaskbarManager::destroy);
+                executeForTouchInteractionService(tis -> {
+                    if (tis.mTaskbarManager != null) {
+                        tis.mTaskbarManager.destroy();
+                    }
+                    tis.disposeEventHandlers("TISBinder#onUnbind()");
+                    SystemUiProxy.INSTANCE.get(tis).clearProxy();
+                });
                 try {
                     reply.sendResult(null);
                 } catch (RemoteException e) {
@@ -682,6 +688,7 @@ public class TouchInteractionService extends Service {
 
         @Override
         public void onHideOverview(int displayId) {
+            if (mOverviewCommandHelper == null) return;
             if (enableOverviewOnConnectedDisplays()) {
                 mOverviewCommandHelper.addCommand(CommandType.HIDE_ALT_TAB, displayId);
             } else {

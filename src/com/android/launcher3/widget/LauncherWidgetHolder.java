@@ -31,12 +31,14 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.os.Bundle;
 import android.os.DeadObjectException;
 import android.os.DeadSystemException;
 import android.os.Looper;
 import android.util.Log;
 import android.util.SparseArray;
+import android.view.InflateException;
 import android.widget.RemoteViews;
 import android.widget.Toast;
 
@@ -543,7 +545,10 @@ public class LauncherWidgetHolder {
                     || cause instanceof DeadObjectException
                     || cause instanceof IllegalArgumentException
                     || cause instanceof IndexOutOfBoundsException
-                    || cause instanceof RemoteViews.ActionException) {
+                    || cause instanceof RemoteViews.ActionException
+                    || cause instanceof Resources.NotFoundException
+                    || cause instanceof InflateException
+                    || cause instanceof SecurityException) {
                 return true;
             }
             cause = cause.getCause();

@@ -3,12 +3,14 @@ package app.lawnchair.ui.preferences.destinations
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -180,10 +182,16 @@ private fun LawnchairPredictionSettings(
                 }
                 try {
                     context.startActivity(intent)
-                } catch (_: Exception) {
+                } catch (_: ActivityNotFoundException) {
                     try {
                         context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    } catch (_: Exception) {}
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w("PredictionsPreferences", "No activity found for ACTION_USAGE_ACCESS_SETTINGS", e)
+                    } catch (e: SecurityException) {
+                        Log.w("PredictionsPreferences", "SecurityException opening usage access settings", e)
+                    }
+                } catch (e: SecurityException) {
+                    Log.w("PredictionsPreferences", "SecurityException opening package usage access settings", e)
                 }
             },
         )

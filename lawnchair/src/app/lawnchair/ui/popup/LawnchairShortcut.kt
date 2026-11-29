@@ -351,11 +351,12 @@ class LawnchairShortcut {
         @SuppressLint("NewApi")
         override fun onClick(view: View) {
             val context = view.context
-            val appLabel = ApplicationInfoWrapper(
-                context,
-                mItemInfo.targetComponent?.packageName ?: "",
-                mItemInfo.user,
-            ).toString()
+            val packageName = mItemInfo.targetComponent?.packageName.orEmpty()
+            val appLabel = mItemInfo.title?.toString()?.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    val pm = context.packageManager
+                    pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+                }.getOrDefault(packageName)
             AlertDialog.Builder(context)
                 .setIcon(R.drawable.ic_hourglass_top)
                 .setTitle(context.getString(R.string.pause_apps_dialog_title, appLabel))

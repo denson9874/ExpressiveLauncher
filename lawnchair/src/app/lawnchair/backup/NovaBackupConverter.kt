@@ -541,7 +541,14 @@ class NovaBackupConverter(
         try {
             pfd.use {
                 FileInputStream(it.fileDescriptor).use { fis ->
-                    FileOutputStream(stagedZip).use { fos -> fis.copyTo(fos) }
+                    FileOutputStream(stagedZip).use { fos ->
+                        LawnchairBackup.copyWithByteLimit(
+                            fis,
+                            fos,
+                            LongArray(1),
+                            LawnchairBackup.MAX_EXTRACTED_BYTES,
+                        )
+                    }
                 }
             }
             // Validate central directory / EOCD to catch truncated archives early.
@@ -550,6 +557,7 @@ class NovaBackupConverter(
                     throw IOException("Nova backup archive is empty")
                 }
             }
+            val extractedBytes = LongArray(1)
             FileInputStream(stagedZip).buffered().use { fis ->
                 ZipInputStream(fis).use { zis ->
                     var entry = zis.nextEntry
@@ -561,7 +569,14 @@ class NovaBackupConverter(
                                     "Zip entry outside target dir: ${entry.name}"
                                 }
                                 outFile.parentFile?.mkdirs()
-                                FileOutputStream(outFile).use { fos -> zis.copyTo(fos) }
+                                FileOutputStream(outFile).use { fos ->
+                                    LawnchairBackup.copyWithByteLimit(
+                                        zis,
+                                        fos,
+                                        extractedBytes,
+                                        LawnchairBackup.MAX_EXTRACTED_BYTES,
+                                    )
+                                }
                             }
                         } finally {
                             zis.closeEntry()

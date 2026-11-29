@@ -17,9 +17,11 @@
 package app.lawnchair.ui.preferences.destinations
 
 import android.app.AppOpsManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -385,7 +387,11 @@ private fun DrawerSortOrderPreference(
                 showPermissionDialog = false
                 try {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                } catch (_: Exception) {}
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("AppDrawerPreferences", "No activity found for ACTION_USAGE_ACCESS_SETTINGS", e)
+                } catch (e: SecurityException) {
+                    Log.w("AppDrawerPreferences", "SecurityException opening usage access settings", e)
+                }
             },
         )
     }

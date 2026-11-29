@@ -78,6 +78,13 @@ public class RoundedCornerEnforcement {
     }
 
     /**
+     * Returns true when the user explicitly configured a custom widget corner radius override.
+     */
+    public static boolean hasCustomCornerRadius() {
+        return sRoundedCornerEnabled && sCustomCornerRadiusDp >= 0f;
+    }
+
+    /**
      * Computes the rounded rectangle needed for this app widget.
      *
      * @param appWidget View onto which the rounded rectangle will be applied.

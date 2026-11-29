@@ -21,6 +21,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -108,8 +109,8 @@ class LawnchairApp : LauncherApplication() {
             val newBlacklist = currentBlacklist.split(",").filter { it.isNotEmpty() }.plus("clock").joinToString(",")
             Settings.Secure.putString(contentResolver, "icon_blacklist", newBlacklist)
             clockPrefs.edit().putBoolean(KEY_WE_HID_CLOCK, true).apply()
-        } catch (_: Exception) {
-            // ignore
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to hide status bar clock", e)
         }
     }
 
@@ -121,7 +122,8 @@ class LawnchairApp : LauncherApplication() {
             val newBlacklist = currentBlacklist.split(",").filter { it != "clock" }.joinToString(",")
             Settings.Secure.putString(contentResolver, "icon_blacklist", newBlacklist)
             clockPrefs.edit().putBoolean(KEY_WE_HID_CLOCK, false).apply()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to restore status bar clock", e)
         }
     }
 
@@ -184,14 +186,23 @@ class LawnchairApp : LauncherApplication() {
 
     private fun getSystemUiBoolean(resName: String, fallback: Boolean): Boolean {
         val systemUiPackage = "com.android.systemui"
-        val res = packageManager.getResourcesForApplication(systemUiPackage)
+        return try {
+            val res = packageManager.getResourcesForApplication(systemUiPackage)
 
-        @SuppressLint("DiscouragedApi")
-        val resId = res.getIdentifier(resName, "bool", systemUiPackage)
-        if (resId == 0) {
-            return fallback
+            @SuppressLint("DiscouragedApi")
+            val resId = res.getIdentifier(resName, "bool", systemUiPackage)
+            if (resId == 0) {
+                fallback
+            } else {
+                res.getBoolean(resId)
+            }
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w(TAG, "SystemUI package unavailable for $resName", e)
+            fallback
+        } catch (e: android.content.res.Resources.NotFoundException) {
+            Log.w(TAG, "SystemUI bool resource not found: $resName", e)
+            fallback
         }
-        return res.getBoolean(resId)
     }
 
     private val activityHandler = object : ActivityLifecycleCallbacks {

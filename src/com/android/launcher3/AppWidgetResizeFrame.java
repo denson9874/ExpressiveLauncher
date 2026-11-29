@@ -242,17 +242,16 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     }
 
     public static void showForWidget(LauncherAppWidgetHostView widget, CellLayout cellLayout) {
-        PreferenceManager2 pref2 = PreferenceManager2.getInstance(widget.getContext());
-        boolean force = PreferenceCacheExtensionsKt.firstCached(pref2.getForceWidgetResize());
-        boolean unlimited = PreferenceCacheExtensionsKt.firstCached(pref2.getWidgetUnlimitedSize());
-
         // If widget is not added to view hierarchy, or lacks bound provider/item metadata,
         // we cannot safely show or configure the resize frame.
-        if (widget == null || widget.getParent() == null
+        if (widget == null || cellLayout == null || widget.getParent() == null
                 || !(widget.getAppWidgetInfo() instanceof LauncherAppWidgetProviderInfo)
                 || !(widget.getTag() instanceof LauncherAppWidgetInfo)) {
             return;
         }
+        PreferenceManager2 pref2 = PreferenceManager2.getInstance(widget.getContext());
+        boolean force = PreferenceCacheExtensionsKt.firstCached(pref2.getForceWidgetResize());
+        boolean unlimited = PreferenceCacheExtensionsKt.firstCached(pref2.getWidgetUnlimitedSize());
         Launcher launcher = Launcher.getLauncher(cellLayout.getContext());
         AbstractFloatingView.closeAllOpenViews(launcher);
 

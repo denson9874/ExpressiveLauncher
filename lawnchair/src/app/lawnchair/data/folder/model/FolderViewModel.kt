@@ -83,4 +83,9 @@ class FolderViewModel(
             repository.updateFolderRanks(orderedIds)
         }
     }
+
+    override fun onCleared() {
+        reloadHelper.close()
+        super.onCleared()
+    }
 }

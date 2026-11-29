@@ -102,7 +102,9 @@ constructor(
                         ?.preprocess(appInfo.icon)
                 } catch (_: NotFoundException) {}
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load package icon for ${appInfo.packageName}", e)
+        }
         return null
     }
 

@@ -62,17 +62,29 @@ class LawndeckManager(private val context: Context) {
     private fun createBackup(suffix: String) = runCatching {
         getDatabaseFiles(suffix).apply {
             db.copyTo(backupDb, overwrite = true)
-            if (journal.exists()) journal.copyTo(backupJournal, overwrite = true)
+            copyOrDeleteSidecar(journal, backupJournal)
+            copyOrDeleteSidecar(wal, backupWal)
+            copyOrDeleteSidecar(shm, backupShm)
         }
     }.onFailure { Log.e("LawndeckManager", "Failed to create backup: $suffix", it) }
 
     private fun restoreBackup(suffix: String) = runCatching {
         getDatabaseFiles(suffix).apply {
             backupDb.copyTo(db, overwrite = true)
-            if (backupJournal.exists()) backupJournal.copyTo(journal, overwrite = true)
+            copyOrDeleteSidecar(backupJournal, journal)
+            copyOrDeleteSidecar(backupWal, wal)
+            copyOrDeleteSidecar(backupShm, shm)
         }
         postRestoreActions()
     }.onFailure { Log.e("LawndeckManager", "Failed to restore backup: $suffix", it) }
+
+    private fun copyOrDeleteSidecar(source: File, target: File) {
+        if (source.exists()) {
+            source.copyTo(target, overwrite = true)
+        } else if (target.exists()) {
+            target.delete()
+        }
+    }
 
     private fun getDatabaseFiles(suffix: String): DatabaseFiles {
         val idp = InvariantDeviceProfile.INSTANCE.get(context)
@@ -82,6 +94,10 @@ class LawndeckManager(private val context: Context) {
             backupDb = File(dbFile.parent, "${suffix}_${idp.dbFile}"),
             journal = File(dbFile.parent, "${idp.dbFile}-journal"),
             backupJournal = File(dbFile.parent, "${suffix}_${idp.dbFile}-journal"),
+            wal = File(dbFile.parent, "${idp.dbFile}-wal"),
+            backupWal = File(dbFile.parent, "${suffix}_${idp.dbFile}-wal"),
+            shm = File(dbFile.parent, "${idp.dbFile}-shm"),
+            backupShm = File(dbFile.parent, "${suffix}_${idp.dbFile}-shm"),
         )
     }
 
@@ -278,5 +294,9 @@ class LawndeckManager(private val context: Context) {
         val backupDb: File,
         val journal: File,
         val backupJournal: File,
+        val wal: File,
+        val backupWal: File,
+        val shm: File,
+        val backupShm: File,
     )
 }

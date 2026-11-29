@@ -20,6 +20,7 @@ import android.animation.AnimatorSet
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -316,7 +317,14 @@ class LawnchairLauncher : QuickstepLauncher() {
                 LawnchairShortcut.HIDE_APP,
                 LawnchairShortcut.OPEN_IN_STORE,
             ),
-            if (LawnchairApp.isRecentsEnabled) Stream.of(LawnchairShortcut.PAUSE_APPS) else Stream.empty(),
+            if (
+                LawnchairApp.isRecentsEnabled &&
+                checkSelfPermission(PERMISSION_SUSPEND_APPS) == PackageManager.PERMISSION_GRANTED
+            ) {
+                Stream.of(LawnchairShortcut.PAUSE_APPS)
+            } else {
+                Stream.empty()
+            },
         ),
     )
 
@@ -499,9 +507,16 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     private fun getActivityLaunchOptionsDefault(v: View?): ActivityOptionsWrapper {
+        if (v == null) {
+            val options = Utilities.allowBGLaunch(ActivityOptions.makeBasic())
+            if (Utilities.ATLEAST_T) {
+                options.splashScreenStyle = SplashScreen.SPLASH_SCREEN_STYLE_ICON
+            }
+            return ActivityOptionsWrapper(options, RunnableList())
+        }
         var left = 0
         var top = 0
-        var width = v!!.measuredWidth
+        var width = v.measuredWidth
         var height = v.measuredHeight
         if (v is BubbleTextView) {
             // Launch from center of icon, not entire view
@@ -616,6 +631,7 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     companion object {
+        private const val PERMISSION_SUSPEND_APPS = "android.permission.SUSPEND_APPS"
         private const val FLAG_RECREATE = 1 shl 0
         private const val FLAG_RESTART = 1 shl 1
 

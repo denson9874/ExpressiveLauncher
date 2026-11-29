@@ -165,65 +165,107 @@ class LawnchairBackup(
                 // recovery while the DB is still in staging.
                 prepareRestoredWidgets(stagedLauncherDb)
 
-                // Phase 3: Close open DB handles cleanly, remove stale WAL/SHM/journal sidecars,
-                // and commit staged files into live locations.
+                // Phase 3: Close open DB handles cleanly, snapshot existing state for rollback,
+                // remove stale WAL/SHM/journal sidecars, and commit staged files into live locations.
                 closeLiveAppDatabaseIfOpen()
 
                 val databasesDir = context.getDatabasePath(LAUNCHER_DB_FILE_NAME).parentFile
-                databasesDir?.deleteRecursively()
-                databasesDir?.mkdirs()
-
-                val restoredDbTarget = context.getDatabasePath(RESTORED_DB_FILE_NAME)
-                deleteSqliteSidecars(restoredDbTarget)
-                stagedLauncherDb.copyTo(restoredDbTarget, overwrite = true)
-
-                if (stagedPrefsDb.exists()) {
-                    val prefsDbTarget = prefsDbFile(context)
-                    prefsDbTarget.parentFile?.mkdirs()
-                    deleteSqliteSidecars(prefsDbTarget)
-                    stagedPrefsDb.copyTo(prefsDbTarget, overwrite = true)
+                val databasesBackupDir = databasesDir?.parentFile?.let { parent ->
+                    File(parent, "${databasesDir.name}.bak_${UUID.randomUUID()}")
                 }
-
-                if (stagedDataStore.exists()) {
-                    val dataStoreTarget = prefsDataStoreFile(context)
-                    dataStoreTarget.parentFile?.mkdirs()
-                    val tmpDataStore = File(dataStoreTarget.parentFile, "${dataStoreTarget.name}.tmp")
-                    stagedDataStore.copyTo(tmpDataStore, overwrite = true)
-                    if (!tmpDataStore.renameTo(dataStoreTarget)) {
-                        tmpDataStore.copyTo(dataStoreTarget, overwrite = true)
-                        tmpDataStore.delete()
-                    }
-                }
-
-                // The restored icon overrides name their own images; older backups have none.
                 val liveCustomIconsDir = CustomIconImages.dir(context)
-                liveCustomIconsDir.deleteRecursively()
-                if (stagedCustomIconsDir.isDirectory) {
-                    liveCustomIconsDir.mkdirs()
-                    stagedCustomIconsDir.listFiles()?.filter { it.isFile }?.forEach { iconFile ->
-                        iconFile.copyTo(File(liveCustomIconsDir, iconFile.name), overwrite = true)
-                    }
+                val customIconsBackupDir = liveCustomIconsDir.parentFile?.let { parent ->
+                    File(parent, "${liveCustomIconsDir.name}.bak_${UUID.randomUUID()}")
                 }
+                var movedDatabases = false
+                var movedCustomIcons = false
 
-                // Commit SharedPreferences through the Editor API so in-memory SharedPreferences
-                // and on-disk XML stay synchronized instead of racing raw file writes.
-                if (restoredPrefsMap != null) {
-                    applySharedPrefsMap(context, restoredPrefsMap)
-                }
-                DeviceGridState(info.gridState).writeToPrefs(context, true)
-
-                val dbController = ModelDbController(context)
                 try {
-                    val restoredOk = RestoreDbTask.performRestore(context, dbController)
-                    if (!restoredOk) {
-                        throw IOException("RestoreDbTask failed to sanitize restored launcher database")
+                    if (databasesDir != null && databasesDir.exists() && databasesBackupDir != null) {
+                        movedDatabases = moveDirectory(databasesDir, databasesBackupDir)
+                        if (!movedDatabases) {
+                            databasesDir.deleteRecursively()
+                        }
                     }
-                    dbController.clearFlagEmptyDbCreated()
-                } finally {
-                    dbController.close()
-                }
+                    databasesDir?.mkdirs()
 
-                clearEmptyDbFlags(context)
+                    val restoredDbTarget = context.getDatabasePath(RESTORED_DB_FILE_NAME)
+                    deleteSqliteSidecars(restoredDbTarget)
+                    stagedLauncherDb.copyTo(restoredDbTarget, overwrite = true)
+
+                    if (stagedPrefsDb.exists()) {
+                        val prefsDbTarget = prefsDbFile(context)
+                        prefsDbTarget.parentFile?.mkdirs()
+                        deleteSqliteSidecars(prefsDbTarget)
+                        stagedPrefsDb.copyTo(prefsDbTarget, overwrite = true)
+                    }
+
+                    if (stagedDataStore.exists()) {
+                        val dataStoreTarget = prefsDataStoreFile(context)
+                        dataStoreTarget.parentFile?.mkdirs()
+                        val tmpDataStore = File(dataStoreTarget.parentFile, "${dataStoreTarget.name}.tmp")
+                        stagedDataStore.copyTo(tmpDataStore, overwrite = true)
+                        if (!tmpDataStore.renameTo(dataStoreTarget)) {
+                            tmpDataStore.copyTo(dataStoreTarget, overwrite = true)
+                            tmpDataStore.delete()
+                        }
+                    }
+
+                    // The restored icon overrides name their own images; older backups have none.
+                    if (liveCustomIconsDir.exists() && customIconsBackupDir != null) {
+                        movedCustomIcons = moveDirectory(liveCustomIconsDir, customIconsBackupDir)
+                        if (!movedCustomIcons) {
+                            liveCustomIconsDir.deleteRecursively()
+                        }
+                    }
+                    if (stagedCustomIconsDir.isDirectory) {
+                        liveCustomIconsDir.mkdirs()
+                        stagedCustomIconsDir.listFiles()?.filter { it.isFile }?.forEach { iconFile ->
+                            iconFile.copyTo(File(liveCustomIconsDir, iconFile.name), overwrite = true)
+                        }
+                    }
+
+                    // Commit SharedPreferences through the Editor API so in-memory SharedPreferences
+                    // and on-disk XML stay synchronized instead of racing raw file writes.
+                    if (restoredPrefsMap != null) {
+                        applySharedPrefsMap(context, restoredPrefsMap)
+                    }
+                    DeviceGridState(info.gridState).writeToPrefs(context, true)
+
+                    val dbController = ModelDbController(context)
+                    try {
+                        val restoredOk = RestoreDbTask.performRestore(context, dbController)
+                        if (!restoredOk) {
+                            throw IOException("RestoreDbTask failed to sanitize restored launcher database")
+                        }
+                        dbController.clearFlagEmptyDbCreated()
+                    } finally {
+                        dbController.close()
+                    }
+
+                    clearEmptyDbFlags(context)
+                } catch (t: Throwable) {
+                    if (movedDatabases && databasesDir != null && databasesBackupDir != null && databasesBackupDir.exists()) {
+                        runCatching {
+                            databasesDir.deleteRecursively()
+                            moveDirectory(databasesBackupDir, databasesDir)
+                        }.onFailure { rollbackErr ->
+                            Log.e(TAG, "Failed to roll back databases directory after restore failure", rollbackErr)
+                        }
+                    }
+                    if (movedCustomIcons && customIconsBackupDir != null && customIconsBackupDir.exists()) {
+                        runCatching {
+                            liveCustomIconsDir.deleteRecursively()
+                            moveDirectory(customIconsBackupDir, liveCustomIconsDir)
+                        }.onFailure { rollbackErr ->
+                            Log.e(TAG, "Failed to roll back custom icons directory after restore failure", rollbackErr)
+                        }
+                    }
+                    throw t
+                } finally {
+                    databasesBackupDir?.deleteRecursively()
+                    customIconsBackupDir?.deleteRecursively()
+                }
 
                 if (decodedWallpaper != null) {
                     WallpaperManager.getInstance(context).setBitmap(decodedWallpaper)
@@ -245,6 +287,11 @@ class LawnchairBackup(
         } catch (t: Throwable) {
             Log.w(TAG, "Unable to checkpoint/close live AppDatabase before restore", t)
         }
+        try {
+            LauncherAppState.getInstance(context).model.modelDbController.close()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to close live ModelDbController before restore", t)
+        }
     }
 
     private fun copyUriToFile(sourceUri: Uri, destFile: File) {
@@ -253,7 +300,7 @@ class LawnchairBackup(
         pfd.use {
             FileInputStream(it.fileDescriptor).use { input ->
                 FileOutputStream(destFile).use { output ->
-                    input.copyTo(output)
+                    copyWithByteLimit(input, output, LongArray(1), MAX_EXTRACTED_BYTES)
                 }
             }
         }
@@ -265,6 +312,7 @@ class LawnchairBackup(
         stagedCustomIconsDir: File,
     ) {
         val iconsCanonicalPrefix = stagedCustomIconsDir.canonicalPath + File.separator
+        val extractedBytes = LongArray(1)
         FileInputStream(zipFile).buffered().use { rawIn ->
             ZipInputStream(rawIn).use { zipIs ->
                 while (true) {
@@ -274,13 +322,16 @@ class LawnchairBackup(
                             val target = knownTargets[entry.name]
                             if (target != null) {
                                 target.parentFile?.mkdirs()
-                                FileOutputStream(target).use { out -> zipIs.copyTo(out) }
+                                FileOutputStream(target).use { out ->
+                                    copyWithByteLimit(zipIs, out, extractedBytes, MAX_EXTRACTED_BYTES)
+                                }
                             } else {
                                 extractCustomIconToStaging(
                                     entry.name,
                                     zipIs,
                                     stagedCustomIconsDir,
                                     iconsCanonicalPrefix,
+                                    extractedBytes,
                                 )
                             }
                         }
@@ -297,6 +348,7 @@ class LawnchairBackup(
         input: InputStream,
         stagedCustomIconsDir: File,
         iconsCanonicalPrefix: String,
+        extractedBytes: LongArray,
     ) {
         val name = entryName.removePrefix("${CustomIconImages.DIR_NAME}/")
         if (name == entryName || name.isEmpty() || name.contains('/') || name.contains('\\') || name.startsWith(".")) {
@@ -307,7 +359,9 @@ class LawnchairBackup(
         if (!outFile.canonicalPath.startsWith(iconsCanonicalPrefix)) {
             throw IOException("Zip entry outside custom icons staging dir: $entryName")
         }
-        FileOutputStream(outFile).use { out -> input.copyTo(out) }
+        FileOutputStream(outFile).use { out ->
+            copyWithByteLimit(input, out, extractedBytes, MAX_EXTRACTED_BYTES)
+        }
     }
 
     private suspend fun readZip(
@@ -340,9 +394,9 @@ class LawnchairBackup(
     /** Copies a `custom_icons/<file>` entry back; any other name, or a path that leaves the folder, is ignored. */
     private fun restoreCustomIcon(entryName: String, input: InputStream) {
         val name = entryName.removePrefix("${CustomIconImages.DIR_NAME}/")
-        if (name == entryName || name.isEmpty() || name.contains('/') || name.startsWith(".")) return
+        if (name == entryName || name.isEmpty() || name.contains('/') || name.contains('\\') || name.startsWith(".")) return
         val dir = CustomIconImages.dir(context).apply { mkdirs() }
-        File(dir, name).outputStream().use { input.copyTo(it) }
+        File(dir, name).outputStream().use { copyWithByteLimit(input, it, LongArray(1), MAX_EXTRACTED_BYTES) }
     }
 
     companion object {
@@ -354,6 +408,42 @@ class LawnchairBackup(
         private const val EMPTY_DATABASE_CREATED_PREFIX = "EMPTY_DATABASE_CREATED"
         private val SQLITE_HEADER_BYTES = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
         private val SQLITE_SIDECAR_SUFFIXES = arrayOf("-wal", "-shm", "-journal")
+        const val MAX_EXTRACTED_BYTES = 128L * 1024L * 1024L
+
+        internal fun copyWithByteLimit(
+            input: InputStream,
+            output: java.io.OutputStream,
+            totalBytes: LongArray,
+            maxBytes: Long,
+        ) {
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                totalBytes[0] += read
+                if (totalBytes[0] > maxBytes) {
+                    throw IOException("Backup archive exceeds maximum allowed size ($maxBytes bytes)")
+                }
+                output.write(buffer, 0, read)
+            }
+        }
+
+        private fun moveDirectory(source: File, target: File): Boolean {
+            if (source.renameTo(target)) return true
+            return try {
+                if (source.copyRecursively(target, overwrite = true)) {
+                    source.deleteRecursively()
+                    true
+                } else {
+                    target.deleteRecursively()
+                    false
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Unable to snapshot directory ${source.name}", e)
+                target.deleteRecursively()
+                false
+            }
+        }
 
         const val INFO_FILE_NAME = "info.pb"
         const val WALLPAPER_FILE_NAME = "wallpaper.png"
@@ -597,7 +687,10 @@ class LawnchairBackup(
         @SuppressLint("MissingPermission")
         suspend fun create(context: Context, contents: Int, screenshotBitmap: Bitmap, fileUri: Uri) {
             val prefsDb = AppDatabase.INSTANCE.get(context)
-            withContext(Dispatchers.IO) { checkpointPrefsDb(prefsDb) }
+            withContext(Dispatchers.IO) {
+                checkpointPrefsDb(prefsDb)
+                checkpointLauncherDb(context)
+            }
 
             val idp = LauncherAppState.getIDP(context)
             val createdAt = Timestamp.newBuilder()
@@ -625,8 +718,12 @@ class LawnchairBackup(
                         out.closeEntry()
 
                         if (contents.hasFlag(INCLUDE_WALLPAPER)) {
-                            val wallpaperManager = WallpaperManager.getInstance(context)
-                            val wallpaperBitmap = wallpaperManager.drawable?.toBitmap()
+                            val wallpaperBitmap = try {
+                                WallpaperManager.getInstance(context).drawable?.toBitmap()
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Unable to read wallpaper for backup; continuing without wallpaper", e)
+                                null
+                            }
                             if (wallpaperBitmap != null) {
                                 out.putNextEntry(ZipEntry(WALLPAPER_FILE_NAME))
                                 wallpaperBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -673,6 +770,22 @@ class LawnchairBackup(
                 if (busy && (walFrames < 0 || walFrames != checkpointed)) {
                     throw IOException("Recent preferences are still in the WAL and would be missing from the backup")
                 }
+            }
+        }
+
+        private fun checkpointLauncherDb(context: Context) {
+            val dbFile = launcherDbFile(context, forRestore = false)
+            if (!dbFile.isFile) return
+            try {
+                SQLiteDatabase.openDatabase(
+                    dbFile.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                ).use { db ->
+                    db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to checkpoint launcher DB before backup", e)
             }
         }
 

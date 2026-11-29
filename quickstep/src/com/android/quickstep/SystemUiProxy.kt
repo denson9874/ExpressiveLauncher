@@ -298,7 +298,11 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
         this.desktopMode = desktopMode
         this.unfoldAnimation = if (Flags.enableUnfoldStateAnimation()) null else unfoldAnimation
         this.dragAndDrop = dragAndDrop
-        linkToDeath()
+        if (!linkToDeath()) {
+            // Binder died before linkToDeath registered; clear proxy so isActive() does not lie.
+            clearProxy()
+            return
+        }
         setHasBubbleBar(hasBubbleBar)
         // re-attach the listeners once missing due to setProxy has not been initialized yet.
         setPipAnimationListener(pipAnimationListener)
@@ -354,13 +358,24 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
 
     fun isActive() = systemUiProxy != null
 
-    private fun linkToDeath() =
-        executeWithErrorLog({ "Failed to link sysui proxy death recipient" }) {
-            systemUiProxy?.asBinder()?.linkToDeath(systemUiProxyDeathRecipient, 0 /* flags */)
+    private fun linkToDeath(): Boolean {
+        val binder = systemUiProxy?.asBinder() ?: return true
+        return try {
+            binder.linkToDeath(systemUiProxyDeathRecipient, 0 /* flags */)
+            true
+        } catch (e: RemoteException) {
+            Log.e(TAG, "Failed to link sysui proxy death recipient", e)
+            false
         }
+    }
 
-    private fun unlinkToDeath() =
-        systemUiProxy?.asBinder()?.unlinkToDeath(systemUiProxyDeathRecipient, 0 /* flags */)
+    private fun unlinkToDeath() {
+        try {
+            systemUiProxy?.asBinder()?.unlinkToDeath(systemUiProxyDeathRecipient, 0 /* flags */)
+        } catch (_: NoSuchElementException) {
+            // Death recipient was not linked or already removed.
+        }
+    }
 
     fun startScreenPinning(taskId: Int) =
         executeWithErrorLog({ "Failed call startScreenPinning" }) {

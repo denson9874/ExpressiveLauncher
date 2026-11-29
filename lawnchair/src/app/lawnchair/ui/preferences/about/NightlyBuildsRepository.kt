@@ -410,7 +410,13 @@ internal class NightlyBuildsRepository(
                 val totalBytes = responseBody.contentLength().takeIf { it > 0L }
                     ?: update.expectedSizeBytes
                     ?: -1L
-                if (totalBytes <= 0L) return null
+                if (totalBytes <= 0L || totalBytes > MAX_UPDATE_APK_BYTES) {
+                    Log.e(TAG, "APK size ($totalBytes) is invalid or exceeds ceiling ($MAX_UPDATE_APK_BYTES)")
+                    return null
+                }
+                val maxAllowedBytes = update.expectedSizeBytes
+                    ?.coerceAtMost(MAX_UPDATE_APK_BYTES)
+                    ?: MAX_UPDATE_APK_BYTES
                 val messageDigest = MessageDigest.getInstance("SHA-256")
                 responseBody.byteStream().use { input ->
                     apkFile.outputStream().use { output ->
@@ -421,8 +427,8 @@ internal class NightlyBuildsRepository(
                             val bytesRead = input.read(buffer)
                             if (bytesRead == -1) break
                             bytesDownloaded += bytesRead
-                            if (update.expectedSizeBytes != null && bytesDownloaded > update.expectedSizeBytes) {
-                                Log.e(TAG, "APK exceeds the expected size")
+                            if (bytesDownloaded > maxAllowedBytes) {
+                                Log.e(TAG, "APK exceeds allowed size ($maxAllowedBytes bytes)")
                                 return null
                             }
                             output.write(buffer, 0, bytesRead)
@@ -457,6 +463,7 @@ internal class NightlyBuildsRepository(
 
     companion object {
         private const val TAG = "NightlyBuildsRepository"
+        internal const val MAX_UPDATE_APK_BYTES = 256L * 1024L * 1024L
     }
 }
 
@@ -583,14 +590,14 @@ internal fun Context.validateUpdateApk(
     return true
 }
 
-private fun PackageInfo.signingDigests(): Set<String> {
+internal fun PackageInfo.signingDigests(): Set<String> {
     val info = signingInfo ?: return emptySet()
     val signatures = if (info.hasMultipleSigners()) {
         info.apkContentsSigners
     } else {
         info.signingCertificateHistory
     }
-    return signatures.mapTo(mutableSetOf()) { signature ->
+    return (signatures ?: emptyArray()).mapTo(mutableSetOf()) { signature ->
         MessageDigest.getInstance("SHA-256")
             .digest(signature.toByteArray())
             .joinToString("") { "%02x".format(it) }

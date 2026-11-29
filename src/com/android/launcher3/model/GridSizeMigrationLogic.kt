@@ -84,6 +84,7 @@ class GridSizeMigrationLogic {
         }
 
         val migrationStartTime = System.currentTimeMillis()
+        var committed = false
         try {
             SQLiteTransaction(target.writableDatabase).use { t ->
                 // We want to add the extra row(s) to the top of the screen, so we shift the grid
@@ -97,9 +98,8 @@ class GridSizeMigrationLogic {
                             TABLE_NAME,
                         )
                     }
-                    // Save current configuration, so that the migration does not run again.
-                    destDeviceState.writeToPrefs(context)
                     t.commit()
+                    committed = true
 
                     if (isOneGridMigration(srcDeviceState, destDeviceState)) {
                         statsLogManager.logger().log(LAUNCHER_ROW_SHIFT_ONE_GRID_MIGRATION)
@@ -135,6 +135,7 @@ class GridSizeMigrationLogic {
 
                 dropTable(t.db, TMP_TABLE)
                 t.commit()
+                committed = true
 
                 if (isOneGridMigration(srcDeviceState, destDeviceState)) {
                     statsLogManager.logger().log(LAUNCHER_STANDARD_ONE_GRID_MIGRATION)
@@ -147,14 +148,23 @@ class GridSizeMigrationLogic {
             Log.v(
                 TAG,
                 "Workspace migration completed in " +
-                    (System.currentTimeMillis() - migrationStartTime),
+                    (System.currentTimeMillis() - migrationStartTime) +
+                    "ms (committed=$committed)",
             )
 
-            // Save current configuration, so that the migration does not run again.
-            destDeviceState.writeToPrefs(context)
+            if (committed) {
+                // Save current configuration, so that the migration does not run again.
+                destDeviceState.writeToPrefs(context)
 
-            // Notify if we've migrated successfully
-            modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState)
+                // Notify if we've migrated successfully
+                modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState)
+            } else if (!shouldMigrateToStrtictlyTallerGrid) {
+                try {
+                    dropTable(target.writableDatabase, TMP_TABLE)
+                } catch (dropErr: Exception) {
+                    Log.w(TAG, "Failed to clean up temporary grid migration table", dropErr)
+                }
+            }
         }
     }
 
