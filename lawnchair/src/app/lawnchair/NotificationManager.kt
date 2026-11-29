@@ -22,12 +22,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @LauncherAppSingleton
-class NotificationManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class NotificationManager(
+    private val context: Context,
 ) : SafeCloseable {
 
-    init {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

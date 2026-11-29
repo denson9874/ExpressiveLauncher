@@ -28,10 +28,17 @@ import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 
 @LauncherAppSingleton
-class IconPackProvider @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class IconPackProvider(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val lock = Any()
     private val iconPacks = object : LruCache<String, IconPack>(MAX_CACHED_PACKS) {
@@ -73,7 +80,6 @@ class IconPackProvider @Inject constructor(
             )
             receiverRegistered = true
         }
-        tracker.addCloseable(this)
     }
 
     fun getIconPackOrSystem(packageName: String): IconPack? {

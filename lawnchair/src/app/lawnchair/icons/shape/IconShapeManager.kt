@@ -33,11 +33,15 @@ import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 
 @LauncherAppSingleton
-class IconShapeManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class IconShapeManager(
+    private val context: Context,
 ) : SafeCloseable {
-    init {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

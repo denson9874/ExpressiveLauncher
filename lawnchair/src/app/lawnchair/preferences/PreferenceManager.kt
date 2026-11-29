@@ -46,12 +46,16 @@ import com.google.android.msdl.domain.MSDLPlayer
 import javax.inject.Inject
 
 @LauncherAppSingleton
-class PreferenceManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class PreferenceManager(
+    private val context: Context,
 ) : BasePreferenceManager(context),
     SafeCloseable {
-    init {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
     private val idp get() = InvariantDeviceProfile.INSTANCE.get(context)

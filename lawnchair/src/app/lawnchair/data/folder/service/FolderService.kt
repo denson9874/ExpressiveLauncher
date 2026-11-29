@@ -21,12 +21,15 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 
 @LauncherAppSingleton
-class FolderService @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class FolderService(
+    private val context: Context,
 ) : SafeCloseable {
 
-    init {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

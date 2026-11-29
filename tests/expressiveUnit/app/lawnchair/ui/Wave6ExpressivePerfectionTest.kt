@@ -27,6 +27,7 @@ import android.provider.Settings
 import android.view.View
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.text.font.FontListFontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
@@ -287,7 +288,14 @@ class Wave6ExpressivePerfectionTest {
         )
         families.forEach { family ->
             val listFamily = family as FontListFontFamily
-            assertThat(listFamily.fonts).hasSize(1)
+            val weights = listFamily.fonts.map { it.weight }
+            assertThat(weights).containsNoDuplicates()
+            assertThat(weights).containsExactly(
+                FontWeight.Normal,
+                FontWeight.Medium,
+                FontWeight.SemiBold,
+                FontWeight.Bold,
+            )
         }
 
         assertThat(context.getString(R.string.n_dp, 16)).isEqualTo("16 dp")

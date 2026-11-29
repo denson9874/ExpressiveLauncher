@@ -22,12 +22,15 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 @LauncherAppSingleton
-class FontManager @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class FontManager(
+    private val context: Context,
 ) : SafeCloseable {
 
-    init {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

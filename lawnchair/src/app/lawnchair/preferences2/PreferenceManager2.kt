@@ -93,13 +93,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 @LauncherAppSingleton
-class PreferenceManager2 @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class PreferenceManager2(
+    private val context: Context,
 ) : PreferenceManager,
     SafeCloseable {
 
-    init {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

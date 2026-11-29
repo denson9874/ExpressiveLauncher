@@ -58,12 +58,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @LauncherAppSingleton
-class FontCache @Inject constructor(
-    @ApplicationContext private val context: Context,
-    tracker: DaggerSingletonTracker,
+class FontCache(
+    private val context: Context,
 ) : SafeCloseable {
 
-    init {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
         tracker.addCloseable(this)
     }
 

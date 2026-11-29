@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import androidx.appcompat.content.res.AppCompatResources
 import app.lawnchair.theme.color.tokens.ColorStateListTokens
 import app.lawnchair.theme.drawable.DrawableTokens
 import com.android.launcher3.R
@@ -54,15 +55,25 @@ class AllAppsCategoryTabs @JvmOverloads constructor(
         val paddingHorizontal = (density * 16f).roundToInt()
         val paddingVertical = (density * 8f).roundToInt()
         val verticalInset = (density * 4f).roundToInt()
-        val tabTextColors = ColorStateListTokens.AllAppsTabText.resolve(context)
+        val tabTextColors = runCatching {
+            ColorStateListTokens.AllAppsTabText.resolve(context)
+        }.getOrElse {
+            AppCompatResources.getColorStateList(context, R.color.all_apps_tab_text)
+        }
 
         AppCategory.values().forEach { category ->
             val button = Button(context).apply {
                 text = context.getString(category.labelRes)
                 setTextAppearance(R.style.AllAppsPersonalWorkTabStyle)
-                val pillDrawable = DrawableTokens.AllAppsTabsBackground.resolve(context)
+                val pillDrawable = runCatching {
+                    DrawableTokens.AllAppsTabsBackground.resolve(context)
+                }.getOrElse {
+                    AppCompatResources.getDrawable(context, R.drawable.all_apps_tabs_background)
+                }
                 background = InsetDrawable(pillDrawable, 0, verticalInset, 0, verticalInset)
-                setTextColor(tabTextColors)
+                if (tabTextColors != null) {
+                    setTextColor(tabTextColors)
+                }
                 setPadding(paddingHorizontal, paddingVertical, paddingHorizontal, paddingVertical)
                 minHeight = minTouchPx
                 minimumHeight = minTouchPx
