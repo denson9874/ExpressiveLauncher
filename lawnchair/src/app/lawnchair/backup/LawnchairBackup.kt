@@ -597,22 +597,18 @@ class LawnchairBackup(
             launcherPrefs.removeSync(ModelDbController.getEmptyDbCreatedKey(LauncherFiles.LAUNCHER_DB))
         }
 
-        private fun parseSharedPrefsXml(xmlFile: File): Map<String, Any> {
+        @VisibleForTesting
+        internal fun parseSharedPrefsXml(
+            xmlFile: File,
+            documentBuilderFactory: DocumentBuilderFactory = DocumentBuilderFactory.newInstance(),
+        ): Map<String, Any> {
             val rawXml = xmlFile.readText(Charsets.UTF_8)
             if (rawXml.contains("<!DOCTYPE", ignoreCase = true) ||
                 rawXml.contains("<!ENTITY", ignoreCase = true)
             ) {
                 throw SAXException("DOCTYPE/ENTITY declarations are disallowed in backup preferences")
             }
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                setFeatureSafely(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-                setFeatureSafely("http://apache.org/xml/features/disallow-doctype-decl", true)
-                setFeatureSafely("http://xml.org/sax/features/external-general-entities", false)
-                setFeatureSafely("http://xml.org/sax/features/external-parameter-entities", false)
-                setFeatureSafely("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-                isXIncludeAware = false
-                isExpandEntityReferences = false
-            }
+            val factory = configureSecureDocumentBuilderFactory(documentBuilderFactory)
             val builder = factory.newDocumentBuilder().apply {
                 setEntityResolver { _, _ -> throw SAXException("External entities are disallowed") }
             }
@@ -659,12 +655,31 @@ class LawnchairBackup(
             return result
         }
 
+        private fun configureSecureDocumentBuilderFactory(
+            factory: DocumentBuilderFactory,
+        ): DocumentBuilderFactory = factory.apply {
+            setFeatureSafely(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeatureSafely("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeatureSafely("http://xml.org/sax/features/external-general-entities", false)
+            setFeatureSafely("http://xml.org/sax/features/external-parameter-entities", false)
+            setFeatureSafely("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            try {
+                isXIncludeAware = false
+            } catch (_: UnsupportedOperationException) {
+                // Android's Harmony DocumentBuilderFactoryImpl inherits DocumentBuilderFactory.setXIncludeAware(),
+                // which unconditionally throws UnsupportedOperationException.
+            }
+            isExpandEntityReferences = false
+        }
+
         private fun DocumentBuilderFactory.setFeatureSafely(feature: String, value: Boolean) {
             try {
                 setFeature(feature, value)
             } catch (_: ParserConfigurationException) {
                 // Android's Harmony DocumentBuilderFactoryImpl may not support Xerces feature URIs;
                 // doctype pre-checks and rejecting EntityResolver still enforce XXE protection.
+            } catch (_: UnsupportedOperationException) {
+                // Defend against XML factories that reject unsupported features with UnsupportedOperationException.
             }
         }
 

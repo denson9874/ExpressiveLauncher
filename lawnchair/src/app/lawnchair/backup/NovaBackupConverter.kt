@@ -232,14 +232,17 @@ class NovaBackupConverter(
     }
 
     @VisibleForTesting
-    internal fun parseNovaConfig(xmlFile: File): NovaConfig {
+    internal fun parseNovaConfig(
+        xmlFile: File,
+        documentBuilderFactory: DocumentBuilderFactory = DocumentBuilderFactory.newInstance(),
+    ): NovaConfig {
         val rawXml = xmlFile.readText(Charsets.UTF_8)
         if (rawXml.contains("<!DOCTYPE", ignoreCase = true) ||
             rawXml.contains("<!ENTITY", ignoreCase = true)
         ) {
             throw SAXException("DTD/XXE declarations are disallowed in Nova backup XML")
         }
-        val factory = createSecureDocumentBuilderFactory()
+        val factory = createSecureDocumentBuilderFactory(documentBuilderFactory)
         val builder = factory.newDocumentBuilder().apply {
             setEntityResolver { _, _ -> throw SAXException("External XML entities are disallowed") }
         }
@@ -283,14 +286,21 @@ class NovaBackupConverter(
         return NovaConfig(columns, rows, dockCols, iconPackPackage)
     }
 
-    private fun createSecureDocumentBuilderFactory(): DocumentBuilderFactory {
-        return DocumentBuilderFactory.newInstance().apply {
+    private fun createSecureDocumentBuilderFactory(
+        factory: DocumentBuilderFactory = DocumentBuilderFactory.newInstance(),
+    ): DocumentBuilderFactory {
+        return factory.apply {
             setFeatureSafely(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeatureSafely("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeatureSafely("http://xml.org/sax/features/external-general-entities", false)
             setFeatureSafely("http://xml.org/sax/features/external-parameter-entities", false)
             setFeatureSafely("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            isXIncludeAware = false
+            try {
+                isXIncludeAware = false
+            } catch (_: UnsupportedOperationException) {
+                // Android's Harmony DocumentBuilderFactoryImpl inherits DocumentBuilderFactory.setXIncludeAware(),
+                // which unconditionally throws UnsupportedOperationException.
+            }
             isExpandEntityReferences = false
         }
     }
@@ -301,6 +311,8 @@ class NovaBackupConverter(
         } catch (_: ParserConfigurationException) {
             // Android's Harmony DOM implementation may not recognize Xerces feature URIs;
             // explicit DOCTYPE pre-check and rejecting EntityResolver enforce XXE rejection.
+        } catch (_: UnsupportedOperationException) {
+            // Defend against XML factories that reject unsupported features with UnsupportedOperationException.
         }
     }
 
