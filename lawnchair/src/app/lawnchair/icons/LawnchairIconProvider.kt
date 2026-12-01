@@ -182,8 +182,7 @@ class LawnchairIconProvider @Inject constructor(
         return if (monochrome == null) baseIcon else ThemedIconLayer(baseIcon, monochrome)
     }
 
-    private fun AdaptiveIconDrawable.monochromeCompat(): Drawable? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) monochrome else null
+    private fun AdaptiveIconDrawable.monochromeCompat(): Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) monochrome else null
 
     override fun getStateForApp(info: ApplicationInfo?): String {
         val base = super.getStateForApp(info)

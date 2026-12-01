@@ -12,7 +12,6 @@ import android.os.Environment
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import androidx.room.withTransaction
-import kotlin.math.roundToInt
 import app.lawnchair.data.AppDatabase
 import app.lawnchair.data.wallpaper.Wallpaper
 import app.lawnchair.util.bitmapToByteArray
@@ -26,6 +25,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -168,7 +169,7 @@ fun HsbColorSlider(
     }
 
     var thresholdReached by remember(type) { mutableStateOf<SliderThreshold?>(null) }
-    var lastHapticValue by remember(type) { mutableStateOf(value) }
+    var lastHapticValue by remember(type) { mutableFloatStateOf(value) }
 
     PreferenceTemplate(
         title = {
