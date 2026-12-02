@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.os.BatteryManager
-import android.util.Log
 import androidx.core.content.getSystemService
 import app.lawnchair.smartspace.model.SmartspaceAction
 import app.lawnchair.smartspace.model.SmartspaceScores
@@ -106,8 +105,6 @@ class BatteryStatusProvider(context: Context) :
             val voltageVolts = voltageMilliVolts.toFloat() / 1000f
 
             val powerWatts = currentAmps * voltageVolts
-
-            Log.d("BatteryStatusProvider", "Power: ${"%.2f".format(powerWatts)}W, Voltage:${voltageVolts}V, Amp: ${currentAmps}A")
 
             return powerWatts
         }.getOrDefault(0f)

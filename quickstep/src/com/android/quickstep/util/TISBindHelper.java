@@ -108,6 +108,9 @@ public class TISBindHelper implements ServiceConnection {
     @Override
     public void onBindingDied(ComponentName name) {
         Log.w(TAG, "TIS binding died");
+        internalUnbindToTIS();
+        mBinder = null;
+        mIsConnected = false;
         internalBindToTIS();
     }
 

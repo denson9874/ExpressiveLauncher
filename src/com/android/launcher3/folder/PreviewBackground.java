@@ -49,6 +49,7 @@ import com.android.launcher3.CellLayout;
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Flags;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.celllayout.DelegatedCellDrawing;
 import com.android.launcher3.graphics.ShapeDelegate;
 import com.android.launcher3.graphics.ThemeManager;
@@ -191,7 +192,16 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
         TypedArray ta = context.getTheme().obtainStyledAttributes(R.styleable.FolderIconPreview);
         ColorOption dotColorOption = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getNotificationDotColor());
-        mDotColor = dotColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+        int resolvedDotColor = Utilities.isDarkTheme(context)
+                ? dotColorOption.getColorPreferenceEntry().getDarkColor().invoke(context)
+                : dotColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
+        if (resolvedDotColor == 0) {
+            resolvedDotColor = Themes.getAttrColor(context, R.attr.notificationDotColor);
+        }
+        if (resolvedDotColor == 0) {
+            resolvedDotColor = ColorTokens.DotColor.resolveColor(context);
+        }
+        mDotColor = resolvedDotColor;
         mStrokeColor = ColorTokens.FolderIconBorderColor.resolveColor(context);
         mBgColor = LawnchairUtilsKt.resolveFolderPreviewColor(context);
         ta.recycle();

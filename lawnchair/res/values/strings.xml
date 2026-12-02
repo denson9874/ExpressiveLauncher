@@ -1286,4 +1286,6 @@
     <string name="folder_widget_icon_size">Icon size</string>
     <string name="folder_widget_reset">Reset</string>
     <string name="folder_widget_default">Default</string>
+    <string name="debug_menu_label">Debug menu</string>
+    <string name="expressive_pro_support_title">Support &amp; Manual Key Issuance</string>
 </resources>

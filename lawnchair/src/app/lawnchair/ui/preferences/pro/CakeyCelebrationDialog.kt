@@ -16,6 +16,7 @@
 
 package app.lawnchair.ui.preferences.pro
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -34,10 +35,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -86,16 +90,21 @@ fun CakeyCelebrationDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = remember { Animatable(0f) }
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
+    val progress = remember { Animatable(if (animatorsEnabled) 0f else 1f) }
     val context = LocalContext.current
     val msdlPlayer = remember { MSDLPlayerWrapper.INSTANCE.get(context) }
 
     LaunchedEffect(Unit) {
         msdlPlayer.playToken(MSDLToken.SUCCESS)
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
-        )
+        if (!animatorsEnabled) {
+            progress.snapTo(1f)
+        } else {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
+            )
+        }
     }
 
     Dialog(
@@ -175,7 +184,8 @@ fun CakeyCelebrationDialog(
                     shadowElevation = 24.dp,
                     modifier = Modifier
                         .padding(24.dp)
-                        .width(420.dp)
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
                         .graphicsLayer {
                             this.alpha = entrance
                             scaleX = 0.78f + entrance * 0.22f
@@ -184,7 +194,9 @@ fun CakeyCelebrationDialog(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
                     ) {
                         // Pulsing Cupcake & Heart Emblem
                         val pulse = 1f + sin(progress.value * PI.toFloat() * 6f) * 0.06f
@@ -254,13 +266,13 @@ fun CakeyCelebrationDialog(
                                 onDismiss()
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = CakeyPalette[0],
+                                containerColor = Color(0xFFC2185B),
                                 contentColor = Color.White,
                             ),
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.cakey_celebration_button),

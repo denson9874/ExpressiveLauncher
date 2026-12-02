@@ -13,10 +13,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,7 +96,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RedeemProDialog(
     initialKey: String = "",
@@ -171,7 +174,7 @@ fun RedeemProDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -308,7 +311,7 @@ fun RedeemProDialog(
                     // Device ID Card
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 14.dp)
@@ -351,7 +354,7 @@ fun RedeemProDialog(
                                     )
                                     .show()
                             }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.action_copy))
                             }
                         }
                     }
@@ -435,6 +438,7 @@ fun RedeemProDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { showTransactionInput = !showTransactionInput }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -549,7 +553,7 @@ fun RedeemProDialog(
                     // Always-visible Support & Manual Activation Card on Tab 0
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp),
@@ -564,7 +568,7 @@ fun RedeemProDialog(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Support & Manual Key Issuance",
+                                    text = stringResource(R.string.expressive_pro_support_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -577,15 +581,15 @@ fun RedeemProDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Button(
                                     onClick = {
                                         launchSupportEmail(context, deviceId, transactionIdInput)
                                     },
-                                    modifier = Modifier.weight(1f),
                                     shapes = ButtonDefaults.shapes(),
                                 ) {
                                     Icon(
@@ -652,7 +656,10 @@ fun RedeemProDialog(
                                     keyInput = ""
                                     errorMessage = null
                                 }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                    Icon(
+                                        Icons.Rounded.Clear,
+                                        contentDescription = stringResource(androidx.appcompat.R.string.abc_searchview_description_clear),
+                                    )
                                 }
                             } else {
                                 IconButton(onClick = {
@@ -736,15 +743,15 @@ fun RedeemProDialog(
                                 }
                                 if (showSupportCard) {
                                     Spacer(Modifier.height(10.dp))
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Button(
                                             onClick = {
                                                 launchSupportEmail(context, deviceId, transactionIdInput)
                                             },
-                                            modifier = Modifier.weight(1f),
                                             shapes = ButtonDefaults.shapes(),
                                         ) {
                                             Icon(
@@ -787,7 +794,7 @@ fun RedeemProDialog(
                     statusMessage?.let { status ->
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp),

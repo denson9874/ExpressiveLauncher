@@ -175,7 +175,13 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
             return;
         }
 
-        super.updateAppWidget(remoteViews);
+        try {
+            super.updateAppWidget(remoteViews);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Failed to apply RemoteViews for appWidgetId=" + getAppWidgetId()
+                    + "; switching to error view", e);
+            switchToErrorView();
+        }
 
         // The provider info or the views might have changed.
         checkIfAutoAdvance();

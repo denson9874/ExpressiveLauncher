@@ -314,10 +314,6 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     @Override
     protected void setupViews() {
-        // pE-TODO(CompatTier2): Android 9/10/11 support
-        if (ATLEAST_S) {
-            getAppWidgetHolder().setOnViewCreationCallback(new QuickstepInteractionHandler(this));
-        }
         mDepthController = new DepthController(this);
         mOverviewBlurEnabled = isOverviewBackgroundBlurEnabled();
         getTheme().applyStyle(getOverviewBlurStyleResId(), true);
@@ -353,6 +349,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             mAppTransitionManager = buildAppTransitionManager();
             mAppTransitionManager.registerRemoteAnimations();
             mAppTransitionManager.registerRemoteTransitions();
+            if (ATLEAST_S && mAppTransitionManager != null) {
+                getAppWidgetHolder().setOnViewCreationCallback(new QuickstepInteractionHandler(this));
+            }
         }
 
         mTISBindHelper = new TISBindHelper(this, this::onTISConnected);
@@ -659,7 +658,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
         OverviewComponentObserver.INSTANCE.get(this)
                 .removeOverviewChangeListener(mOverviewChangeListener);
-        mTISBindHelper.onDestroy();
+        if (mTISBindHelper != null) {
+            mTISBindHelper.onDestroy();
+        }
 
         if (mLauncherUnfoldAnimationController != null) {
             mLauncherUnfoldAnimationController.onDestroy();
@@ -679,9 +680,12 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         }
 
         super.onDestroy();
-        mHotseatPredictionController.destroy();
+        if (mHotseatPredictionController != null) {
+            mHotseatPredictionController.destroy();
+        }
         if (mViewCapture != null) mViewCapture.close();
-        if (Utilities.ATLEAST_U) {
+        if (Utilities.ATLEAST_U && mSplitSelectStateController != null
+                && mSplitSelectStateController.getSplitBackHandler() != null) {
             removeBackAnimationCallback(mSplitSelectStateController.getSplitBackHandler());
         }
     }

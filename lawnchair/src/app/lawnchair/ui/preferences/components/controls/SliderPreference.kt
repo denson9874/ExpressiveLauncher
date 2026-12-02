@@ -243,14 +243,15 @@ private fun SliderPreference(
                     ),
                 ) {
                     val value = snapSliderValue(valueRange.start, sliderValue, step)
+                    val unitSuffix = if (showUnit.isNotEmpty()) " $showUnit" else ""
                     Text(
                         text = if (showAsPercentage) {
                             stringResource(
                                 id = R.string.n_percent,
                                 (value * 100).roundToInt(),
-                            ) + " $showUnit"
+                            ) + unitSuffix
                         } else {
-                            value.roundToInt().toString() + " $showUnit"
+                            value.roundToInt().toString() + unitSuffix
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -258,6 +259,7 @@ private fun SliderPreference(
             }
         },
         modifier = modifier.settingsSearchTarget(label),
+        enabled = enabled,
         description = {
             Slider(
                 value = sliderValue,

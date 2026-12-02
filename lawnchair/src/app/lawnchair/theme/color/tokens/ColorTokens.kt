@@ -16,6 +16,7 @@ object ColorTokens {
     val Neutral1_700 = SwatchColorToken(Swatch.Neutral1, Shade.S700)
     val Neutral1_800 = SwatchColorToken(Swatch.Neutral1, Shade.S800)
     val Neutral1_900 = SwatchColorToken(Swatch.Neutral1, Shade.S900)
+    val Neutral1_1000 = SwatchColorToken(Swatch.Neutral1, Shade.S1000)
 
     val Neutral2_50 = SwatchColorToken(Swatch.Neutral2, Shade.S50)
     val Neutral2_100 = SwatchColorToken(Swatch.Neutral2, Shade.S100)
@@ -78,8 +79,8 @@ object ColorTokens {
         SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_LOW_DARK, Neutral1_500.setLStar(10.0)),
     )
 
-    val Scrim = Neutral1_0
-    val Shadow = Neutral1_0
+    val Scrim = Neutral1_1000
+    val Shadow = Neutral1_1000
 
     val SurfaceLight = SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_LIGHT, Neutral1_500.setLStar(98.0))
     val SurfaceDark = SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_DARK, Neutral1_500.setLStar(6.0))
@@ -133,16 +134,22 @@ object ColorTokens {
 
     @JvmField val AllAppsTabBackgroundSelected = DayNightColorToken(Accent1_600, Accent1_200)
 
-    @JvmField val FocusHighlight = DayNightColorToken(Neutral1_0, Neutral1_700)
+    @JvmField val FocusHighlight = DayNightColorToken(
+        Neutral1_0,
+        SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_HIGHEST_DARK, Neutral1_700),
+    )
 
     @JvmField val FocusHighlightBlur = DayNightColorToken(
         Neutral1_0.setAlpha(0.32f),
         Accent1_100.setAlpha(0.15f),
     )
 
-    @JvmField val GroupHighlight = Surface
+    @JvmField val GroupHighlight = DayNightColorToken(
+        SurfaceLight,
+        SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_DARK, Neutral1_500.setLStar(12.0)),
+    )
 
-    @JvmField val GroupHighlightBlur = Surface.setAlpha(0.54f)
+    @JvmField val GroupHighlightBlur = GroupHighlight.setAlpha(0.54f)
 
     @JvmField val OverviewScrimColor = DayNightColorToken(
         Neutral2_100.setLStar(87.0),
@@ -182,7 +189,10 @@ object ColorTokens {
         SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_DARK, Neutral2_900.setLStar(12.0)),
     )
 
-    @JvmField val FolderIconBorderColor = StaticColorToken(0xFFF5F5F5) // Material Grey 100
+    @JvmField val FolderIconBorderColor = DayNightColorToken(
+        StaticColorToken(0xFFF5F5F5),
+        SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_HIGHEST_DARK, Neutral1_700),
+    )
 
     @JvmField val FolderPaginationColor = DayNightColorToken(Accent1_600, Accent1_200)
 
@@ -201,7 +211,10 @@ object ColorTokens {
         SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_DARK, Neutral1_900),
     )
 
-    @JvmField val PopupColorTertiary = DayNightColorToken(Neutral2_300, Neutral2_700)
+    @JvmField val PopupColorTertiary = DayNightColorToken(
+        Neutral2_300,
+        SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_HIGHEST_DARK, Neutral2_700),
+    )
 
     @JvmField val PopupShadeFirst = DayNightColorToken(
         PopupColorPrimary.setLStar(98.0),
@@ -256,7 +269,10 @@ object ColorTokens {
     // Material 3 Expressive
     @JvmField val ExpressiveAllApps = DayNightColorToken(Accent1_100, Accent1_800).setAlpha(0.5f)
 
-    @JvmField val BottomSheetBackgroundColorBlurFallback = DayNightColorToken(Accent2_200, Accent2_800)
+    @JvmField val BottomSheetBackgroundColorBlurFallback = DayNightColorToken(
+        Accent2_200,
+        SystemSurfaceColorToken(SystemSurfaceRole.SURFACE_CONTAINER_LOW_DARK, Accent2_800),
+    )
 
     @JvmField val shade_panel_fg_color = DayNightColorToken(
         Accent1_100.setAlpha(0.32f),

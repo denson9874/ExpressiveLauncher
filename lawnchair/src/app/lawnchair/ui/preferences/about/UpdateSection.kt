@@ -1,6 +1,8 @@
 package app.lawnchair.ui.preferences.about
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -69,10 +71,16 @@ fun UpdateSection(
                         val intent = Intent(Intent.ACTION_VIEW, webpage)
                         try {
                             context.startActivity(intent)
-                        } catch (_: Exception) {
+                        } catch (_: ActivityNotFoundException) {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, AboutDestinations.OBTAINIUM_WEB_URL.toUri()))
-                            } catch (_: Exception) {}
+                            } catch (e: ActivityNotFoundException) {
+                                Log.w("UpdateSection", "No activity found to open Obtainium URL", e)
+                            } catch (e: SecurityException) {
+                                Log.w("UpdateSection", "SecurityException opening Obtainium URL", e)
+                            }
+                        } catch (e: SecurityException) {
+                            Log.w("UpdateSection", "SecurityException opening Obtainium deep link", e)
                         }
                     },
                     modifier = Modifier.padding(top = 2.dp),
@@ -147,10 +155,16 @@ fun UpdateSection(
                         val intent = Intent(Intent.ACTION_VIEW, webpage)
                         try {
                             context.startActivity(intent)
-                        } catch (_: Exception) {
+                        } catch (_: ActivityNotFoundException) {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, AboutDestinations.OBTAINIUM_WEB_URL.toUri()))
-                            } catch (_: Exception) {}
+                            } catch (e: ActivityNotFoundException) {
+                                Log.w("UpdateSection", "No activity found to open Obtainium URL", e)
+                            } catch (e: SecurityException) {
+                                Log.w("UpdateSection", "SecurityException opening Obtainium URL", e)
+                            }
+                        } catch (e: SecurityException) {
+                            Log.w("UpdateSection", "SecurityException opening Obtainium deep link", e)
                         }
                     },
                     modifier = Modifier.padding(top = 2.dp),

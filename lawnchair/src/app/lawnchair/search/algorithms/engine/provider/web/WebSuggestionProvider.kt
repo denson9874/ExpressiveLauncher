@@ -10,8 +10,10 @@ import app.lawnchair.search.algorithms.engine.SearchResult
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.timeout
@@ -37,8 +39,13 @@ object WebSuggestionProvider : SearchProvider {
         val webProvider = provider
             .configure(context)
 
-        return webProvider.getSuggestions(query)
-            .timeout(timeout.milliseconds)
+        return flow {
+            delay(DEBOUNCE_DELAY_MS)
+            emitAll(
+                webProvider.getSuggestions(query)
+                    .timeout(timeout.milliseconds),
+            )
+        }
             .catch { error ->
                 if (error is TimeoutCancellationException) {
                     Log.w(TAG, "Web suggestion request timed out")
@@ -59,5 +66,6 @@ object WebSuggestionProvider : SearchProvider {
             }
     }
 
+    private const val DEBOUNCE_DELAY_MS = 200L
     const val TAG: String = "WebSuggestionProvider"
 }

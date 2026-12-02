@@ -36,6 +36,7 @@ import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.model.DeviceGridState
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.DisplayController
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SafeCloseable
@@ -45,10 +46,18 @@ import com.google.android.msdl.domain.MSDLPlayer
 import javax.inject.Inject
 
 @LauncherAppSingleton
-class PreferenceManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class PreferenceManager(
+    private val context: Context,
 ) : BasePreferenceManager(context),
     SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
     private val idp get() = InvariantDeviceProfile.INSTANCE.get(context)
     private val dc get() = DisplayController.INSTANCE.get(context)
     private val mRecentsModel get() = RecentsModel.INSTANCE.get(context)

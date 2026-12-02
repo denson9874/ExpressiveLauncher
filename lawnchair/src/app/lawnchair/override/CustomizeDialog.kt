@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
@@ -150,6 +152,7 @@ fun CustomizeDialog(
     val safeIcon = remember(icon) { icon.ensureSoftwareRendering(context) }
     Column(
         modifier = modifier
+            .verticalScroll(rememberScrollState())
             .navigationBarsOrDisplayCutoutPadding()
             .fillMaxWidth(),
     ) {
@@ -175,7 +178,7 @@ fun CustomizeDialog(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
@@ -205,7 +208,7 @@ fun CustomizeDialog(
             },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
             ),
             shape = MaterialTheme.shapes.large,

@@ -1,7 +1,8 @@
 package app.lawnchair.theme.color.tokens
 
 import android.content.Context
-import androidx.core.graphics.luminance
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.theme.UiColorMode
@@ -16,8 +17,12 @@ object AllAppsTabColors {
         uiColorMode: UiColorMode,
     ): Int {
         val prefs2 = PreferenceManager2.getInstance(context)
-        val customColor = prefs2.workProfileTabBackgroundColor.firstCached()
-            .colorPreferenceEntry.lightColor.invoke(context)
+        val entry = prefs2.workProfileTabBackgroundColor.firstCached().colorPreferenceEntry
+        val customColor = if (uiColorMode.isDarkTheme) {
+            entry.darkColor.invoke(context)
+        } else {
+            entry.lightColor.invoke(context)
+        }
         return if (customColor != 0) {
             customColor
         } else {
@@ -26,18 +31,29 @@ object AllAppsTabColors {
     }
 
     /**
-     * Text color for the selected tab, chosen for contrast against [selectedBackground].
+     * Text color for the selected tab, chosen for WCAG AA contrast against [selectedBackground].
      */
     fun selectedText(
         context: Context,
         scheme: ColorScheme,
         uiColorMode: UiColorMode,
     ): Int {
-        val background = selectedBackground(context, scheme, uiColorMode)
-        return if (background.luminance > 0.5f) {
-            ColorTokens.Neutral1_900.resolveColor(context, scheme, uiColorMode)
-        } else {
-            ColorTokens.Neutral1_50.resolveColor(context, scheme, uiColorMode)
+        val opaqueBg = ColorUtils.setAlphaComponent(selectedBackground(context, scheme, uiColorMode), 255)
+        val darkText = ColorUtils.setAlphaComponent(
+            ColorTokens.Neutral1_900.resolveColor(context, scheme, uiColorMode),
+            255,
+        )
+        val lightText = ColorUtils.setAlphaComponent(
+            ColorTokens.Neutral1_50.resolveColor(context, scheme, uiColorMode),
+            255,
+        )
+        val darkContrast = ColorUtils.calculateContrast(darkText, opaqueBg)
+        val lightContrast = ColorUtils.calculateContrast(lightText, opaqueBg)
+        return when {
+            darkContrast >= lightContrast && darkContrast >= 4.5 -> darkText
+            lightContrast > darkContrast && lightContrast >= 4.5 -> lightText
+            ColorUtils.calculateContrast(Color.BLACK, opaqueBg) >= ColorUtils.calculateContrast(Color.WHITE, opaqueBg) -> Color.BLACK
+            else -> Color.WHITE
         }
     }
 }

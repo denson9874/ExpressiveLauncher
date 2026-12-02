@@ -46,6 +46,9 @@ public class LauncherClient {
     public final BroadcastReceiver feedPackageListener = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (!isFeedEnabled()) {
+                return;
+            }
             String changedPackage = intent.getData() != null
                     ? intent.getData().getSchemeSpecificPart()
                     : null;
@@ -161,12 +164,18 @@ public class LauncherClient {
             loadApiVersion(activity);
         }
 
-        connect();
+        if (isFeedEnabled()) {
+            connect();
+        }
         if (mActivity.getWindow() != null &&
                 mActivity.getWindow().peekDecorView() != null &&
                 mActivity.getWindow().peekDecorView().isAttachedToWindow()) {
             onAttachedToWindow();
         }
+    }
+
+    public boolean isFeedEnabled() {
+        return (mFlags & 1) != 0;
     }
 
     public void setEnableFeed(boolean enable) {
@@ -175,6 +184,14 @@ public class LauncherClient {
         } else {
             mFlags &= ~1;
         }
+    }
+
+    public void disconnectForDisabledFeed() {
+        mBaseService.disconnect();
+        mLauncherService.setStopped(true);
+        mLauncherService.disconnect();
+        mLauncherService.clearOverlay();
+        setServiceState(0);
     }
 
     public final void onAttachedToWindow() {
@@ -192,7 +209,7 @@ public class LauncherClient {
     public final void onResume() {
         if (!mDestroyed) {
             mActivityState |= 2;
-            if (mOverlay == null) {
+            if (isFeedEnabled() && mOverlay == null) {
                 mLauncherService.setStopped(false);
                 connect();
             }
@@ -229,8 +246,10 @@ public class LauncherClient {
 
     public final void onStart() {
         if (!mDestroyed) {
-            mLauncherService.setStopped(false);
-            connect();
+            if (isFeedEnabled()) {
+                mLauncherService.setStopped(false);
+                connect();
+            }
             mActivityState |= 1;
             if (mOverlay != null && mLayoutParams != null) {
                 try {
@@ -244,8 +263,6 @@ public class LauncherClient {
 
     public final void onStop() {
         if (!mDestroyed) {
-            mLauncherService.setStopped(true);
-            mBaseService.disconnect();
             mActivityState &= -2;
             if (!(mOverlay == null || mLayoutParams == null)) {
                 try {
@@ -254,6 +271,8 @@ public class LauncherClient {
                     handleRemoteException("onStop", e);
                 }
             }
+            mLauncherService.setStopped(true);
+            mBaseService.disconnect();
         }
     }
 
@@ -271,10 +290,16 @@ public class LauncherClient {
         if (mLauncherService.mClient != null && mLauncherService.mClient.get() == this) {
             mLauncherService.mClient = null;
         }
+        mLauncherService.setStopped(true);
+        mLauncherService.clearOverlay();
+        mLauncherService.disconnect();
         mBaseService.disconnect();
     }
 
     private void connect() {
+        if (!isFeedEnabled()) {
+            return;
+        }
         if (!mDestroyed && (!mLauncherService.connect() || !mBaseService.connect())) {
             mActivity.runOnUiThread(() -> setServiceState(0));
         }
@@ -284,8 +309,12 @@ public class LauncherClient {
         mBaseService.disconnect();
         mLauncherService.disconnect();
         mLauncherService.clearOverlay();
+        if (!isFeedEnabled()) {
+            return;
+        }
         LauncherClient.loadApiVersion(mActivity);
-        if ((mActivityState & 2) != 0) {
+        if ((mActivityState & 3) != 0) {
+            mLauncherService.setStopped(false);
             connect();
         }
     }

@@ -25,6 +25,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineName
@@ -38,7 +39,11 @@ import org.json.JSONObject
 @LauncherAppSingleton
 class GoogleFontsListing @Inject constructor(
     @ApplicationContext private val context: Context,
+    tracker: DaggerSingletonTracker,
 ) : SafeCloseable {
+    init {
+        tracker.addCloseable(this)
+    }
     private val scope = CoroutineScope(CoroutineName("GoogleFontsListing"))
 
     private val dataProvider = MockDataProvider(context.resources)

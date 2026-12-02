@@ -1,11 +1,12 @@
+package app.lawnchair.util
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
+import com.android.launcher3.util.Executors
 import com.android.systemui.shared.system.ActivityManagerWrapper
 
 @SuppressLint("StaticFieldLeak")
@@ -22,12 +23,7 @@ object LawnchairLockedStateController {
     private var reloadCount = 0
 
     private lateinit var applicationContext: Context
-    private val backgroundThread: HandlerThread by lazy {
-        HandlerThread("Recents-LawnchairLockedStateController", 10)
-    }
-    private val backgroundThreadHandler: Handler by lazy {
-        Handler(backgroundThread.looper)
-    }
+    private val lock = Any()
     private var lockedListWithUserId: MutableSet<String> = HashSet()
     private var lockedPackageNameListWithUserId: MutableList<String> = ArrayList()
     private val sharedPreferences: SharedPreferences by lazy {
@@ -35,10 +31,11 @@ object LawnchairLockedStateController {
     }
 
     fun initialize(context: Context): LawnchairLockedStateController {
-        if (!this::applicationContext.isInitialized) {
-            this.applicationContext = context
-            backgroundThread.start()
-            initializePackageNameList(false)
+        synchronized(lock) {
+            if (!this::applicationContext.isInitialized) {
+                this.applicationContext = context.applicationContext ?: context
+                initializePackageNameList(false)
+            }
         }
         return this
     }
@@ -49,8 +46,8 @@ object LawnchairLockedStateController {
         val packageName = applicationContext.packageName
         if (packageName.isNullOrEmpty() || !packageName.contains("launcher")) return
 
-        lockedListWithUserId =
-            sharedPreferences.getStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, emptySet()) ?: HashSet()
+        val stored = sharedPreferences.getStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, null)
+        lockedListWithUserId = if (stored != null) HashSet(stored) else HashSet()
         lockedPackageNameListWithUserId = ArrayList()
 
         if (lockedListWithUserId.isEmpty() &&
@@ -70,75 +67,80 @@ object LawnchairLockedStateController {
 
     private fun buildPackageNameList() {
         lockedListWithUserId.forEach { str ->
+            val hashIndex = str.lastIndexOf("#")
+            if (hashIndex < 0 || hashIndex + 1 >= str.length) return@forEach
             val split = str.split("/")
-            val substring = str.substring(str.lastIndexOf("#") + 1)
-            appendUserWithoutBrace(split[0], substring.substring(0, substring.length - 1)).let {
-                lockedPackageNameListWithUserId.add(
-                    it,
-                )
+            if (split.isEmpty()) return@forEach
+            val substring = str.substring(hashIndex + 1).removeSuffix("}")
+            if (substring.isNotEmpty()) {
+                lockedPackageNameListWithUserId.add(appendUserWithoutBrace(split[0], substring))
             }
         }
     }
 
     fun setTaskLockState(taskIdentifier: String, lockState: Boolean, userId: Int) {
-        val userIdStr = userId.toString()
-        val appendUserWithBrace = appendUserWithBrace(taskIdentifier, userIdStr)
-        val packageName = taskIdentifier.split("/")[0]
-        val packageNameWithUser = appendUserWithoutBrace(packageName, userIdStr)
+        synchronized(lock) {
+            val userIdStr = userId.toString()
+            val appendUserWithBrace = appendUserWithBrace(taskIdentifier, userIdStr)
+            val packageName = taskIdentifier.split("/")[0]
+            val packageNameWithUser = appendUserWithoutBrace(packageName, userIdStr)
 
-        if (lockState) {
-            appendUserWithBrace.let { lockedListWithUserId.add(it) }
-            lockedPackageNameListWithUserId.add(packageNameWithUser)
-        } else {
-            lockedListWithUserId.remove(appendUserWithBrace)
-            lockedPackageNameListWithUserId.remove(packageNameWithUser)
-        }
-
-        sharedPreferences.edit().apply {
-            clear()
-            putStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, lockedListWithUserId)
-            apply()
-        }
-
-        writeToProvider()
-
-        if (!isReloaded) {
-            try {
-                val recentTaskLockedListBk =
-                    Settings.System.getStringForUser(
-                        applicationContext.contentResolver,
-                        RECENT_TASK_LOCKED_LIST_BK,
-                        ActivityManagerWrapper.getInstance().currentUserId,
-                    )
-                if (recentTaskLockedListBk == null) {
-                    Settings.System.putStringForUser(
-                        applicationContext.contentResolver,
-                        RECENT_TASK_LOCKED_LIST_BK,
-                        "done",
-                        ActivityManagerWrapper.getInstance().currentUserId,
-                    )
+            if (lockState) {
+                lockedListWithUserId.add(appendUserWithBrace)
+                if (!lockedPackageNameListWithUserId.contains(packageNameWithUser)) {
+                    lockedPackageNameListWithUserId.add(packageNameWithUser)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "setTaskLockState error: ", e)
+            } else {
+                lockedListWithUserId.remove(appendUserWithBrace)
+                lockedPackageNameListWithUserId.remove(packageNameWithUser)
+            }
+
+            sharedPreferences.edit().apply {
+                clear()
+                putStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, HashSet(lockedListWithUserId))
+                apply()
+            }
+
+            writeToProvider()
+
+            if (!isReloaded) {
+                try {
+                    val recentTaskLockedListBk =
+                        Settings.System.getStringForUser(
+                            applicationContext.contentResolver,
+                            RECENT_TASK_LOCKED_LIST_BK,
+                            ActivityManagerWrapper.getInstance().currentUserId,
+                        )
+                    if (recentTaskLockedListBk == null) {
+                        Settings.System.putStringForUser(
+                            applicationContext.contentResolver,
+                            RECENT_TASK_LOCKED_LIST_BK,
+                            "done",
+                            ActivityManagerWrapper.getInstance().currentUserId,
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "setTaskLockState settings sync failed: ${e.message}")
+                }
             }
         }
     }
 
     fun getTaskLockState(taskIdentifier: String, userId: Int): Boolean {
-        return lockedListWithUserId.contains(appendUserWithBrace(taskIdentifier, userId.toString()))
+        synchronized(lock) {
+            return lockedListWithUserId.contains(appendUserWithBrace(taskIdentifier, userId.toString()))
+        }
     }
 
     // TODO Implement this, when the app is uninstalled
     fun removeTaskLockState(taskIdentifier: String, userId: Int) {
         if (userId != -1) {
-            backgroundThreadHandler.post {
+            Executors.UI_HELPER_EXECUTOR.execute {
                 val user = UserHandle.getUserId(userId)
                 val userString = "{$taskIdentifier/"
                 Log.d(TAG, "uninstall Lock task , $taskIdentifier, $user")
-                val arrayList = ArrayList(lockedListWithUserId)
-                val size = arrayList.size
-                for (i in 0 until size) {
-                    val userTask = arrayList[i]
+                val arrayList = synchronized(lock) { ArrayList(lockedListWithUserId) }
+                for (userTask in arrayList) {
                     if (userTask.startsWith(userString) && userTask.endsWith("$user}")) {
                         setTaskLockState(removeUserWithBrace(userTask), false, user)
                     }
@@ -148,7 +150,9 @@ object LawnchairLockedStateController {
     }
 
     fun isTaskLocked(taskIdentifier: String): Boolean {
-        return lockedPackageNameListWithUserId.contains(taskIdentifier)
+        synchronized(lock) {
+            return lockedPackageNameListWithUserId.contains(taskIdentifier)
+        }
     }
 
     private fun appendUserWithoutBrace(input: String, userId: String): String {
@@ -160,7 +164,8 @@ object LawnchairLockedStateController {
     }
 
     private fun removeUserWithBrace(input: String): String {
-        return input.substring(0, input.lastIndexOf("#")) + "}"
+        val hashIndex = input.lastIndexOf("#")
+        return if (hashIndex >= 0) input.substring(0, hashIndex) + "}" else input
     }
 
     private fun writeToProvider() {
@@ -181,15 +186,15 @@ object LawnchairLockedStateController {
                 RECENT_TASK_LOCKED_LIST_BK,
                 userId,
             )
-            if ("done" == str) {
+            if (str.isNullOrEmpty() || "done" == str) {
                 isReloaded = true
                 return false
             }
-            val split = str.split("}")
+            val split = str.split("}").filter { it.isNotBlank() }.map { "$it}" }
             lockedListWithUserId.addAll(split)
             sharedPreferences.edit().apply {
                 clear()
-                putStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, lockedListWithUserId)
+                putStringSet(TASK_LOCK_LIST_KEY_WITH_USERID, HashSet(lockedListWithUserId))
                 apply()
             }
             Settings.System.putStringForUser(
@@ -200,13 +205,13 @@ object LawnchairLockedStateController {
             )
             return true
         } catch (e: Exception) {
-            Log.e(TAG, "getLockedListFromProvider error: ", e)
+            Log.w(TAG, "getLockedListFromProvider failed: ${e.message}")
             return false
         }
     }
 
     private fun writeLockedListToProvider(str: String, userId: Int) {
-        backgroundThreadHandler.post {
+        Executors.UI_HELPER_EXECUTOR.execute {
             try {
                 Settings.System.putStringForUser(
                     applicationContext.contentResolver,
@@ -215,7 +220,7 @@ object LawnchairLockedStateController {
                     userId,
                 )
             } catch (e: Exception) {
-                Log.e(TAG, "writeLockedListToProvider error: ", e)
+                Log.w(TAG, "writeLockedListToProvider failed: ${e.message}")
             }
         }
     }

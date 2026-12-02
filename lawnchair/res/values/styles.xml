@@ -190,7 +190,7 @@
         <item name="android:lineHeight">20sp</item>
     </style>
 
-    <style name="EnhancedSmartspaceTextTitle" parent="@android:style/Theme.Material">
+    <style name="EnhancedSmartspaceTextTitle" parent="@android:style/TextAppearance.Material.Title">
         <item name="android:textSize">@dimen/enhanced_smartspace_title_size</item>
         <item name="android:textColor">?android:textColorPrimary</item>
         <item name="android:ellipsize">end</item>
@@ -205,7 +205,7 @@
         <item name="ambientShadowBlur">@dimen/ambient_text_shadow_radius</item>
         <item name="ambientShadowColor">?attr/workspaceAmbientShadowColor</item>
         <item name="keyShadowBlur">@dimen/key_text_shadow_radius</item>
-        <item name="keyShadowColor">?attr/workspaceAmbientShadowColor</item>
+        <item name="keyShadowColor">?attr/workspaceKeyShadowColor</item>
         <item name="keyShadowOffsetX">@dimen/key_text_shadow_dx</item>
         <item name="keyShadowOffsetY">@dimen/key_text_shadow_dy</item>
     </style>

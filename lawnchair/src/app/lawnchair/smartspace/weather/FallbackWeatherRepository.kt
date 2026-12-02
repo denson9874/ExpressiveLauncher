@@ -14,13 +14,18 @@ import androidx.core.content.getSystemService
 import androidx.core.location.LocationManagerCompat
 import com.android.launcher3.BuildConfig
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * Fetches current conditions for the phone's approximate location from MET Norway's
@@ -29,7 +34,13 @@ import okhttp3.Request
  */
 class FallbackWeatherRepository(private val context: Context) {
 
-    private val client by lazy { OkHttpClient() }
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(HTTP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(HTTP_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(HTTP_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
     private var cached: Cached? = null
 
@@ -64,13 +75,42 @@ class FallbackWeatherRepository(private val context: Context) {
             .header("User-Agent", USER_AGENT)
             .build()
         try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "weather request failed: HTTP ${response.code}")
-                    return@withContext null
-                }
-                parseMetForecast(response.body.string())
+            val call = client.newCall(request)
+            suspendCancellableCoroutine<FallbackWeather?> { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (!continuation.isActive) return
+                        if (!call.isCanceled()) {
+                            Log.w(TAG, "weather request failed", e)
+                        }
+                        continuation.resume(null)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val parsed = try {
+                            response.use { res ->
+                                if (!res.isSuccessful) {
+                                    Log.w(TAG, "weather request failed: HTTP ${res.code}")
+                                    null
+                                } else {
+                                    parseMetForecast(res.body.string())
+                                }
+                            }
+                        } catch (e: IOException) {
+                            if (!call.isCanceled()) {
+                                Log.w(TAG, "weather response read failed", e)
+                            }
+                            null
+                        }
+                        if (continuation.isActive) {
+                            continuation.resume(parsed)
+                        }
+                    }
+                })
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: IOException) {
             Log.w(TAG, "weather request failed", e)
             null
@@ -104,16 +144,20 @@ class FallbackWeatherRepository(private val context: Context) {
             ?: return null
         return withTimeoutOrNull(LOCATION_TIMEOUT_MILLIS) {
             suspendCancellableCoroutine { continuation ->
+                val cancellationSignal = CancellationSignal()
+                continuation.invokeOnCancellation { cancellationSignal.cancel() }
                 try {
                     LocationManagerCompat.getCurrentLocation(
                         locationManager,
                         provider,
-                        null as CancellationSignal?,
+                        cancellationSignal,
                         ContextCompat.getMainExecutor(context),
                     ) { location -> if (continuation.isActive) continuation.resume(location) }
                 } catch (_: SecurityException) {
+                    cancellationSignal.cancel()
                     if (continuation.isActive) continuation.resume(null)
                 } catch (_: IllegalArgumentException) {
+                    cancellationSignal.cancel()
                     if (continuation.isActive) continuation.resume(null)
                 }
             }
@@ -126,6 +170,8 @@ class FallbackWeatherRepository(private val context: Context) {
         private const val TAG = "FallbackWeather"
         const val CACHE_MILLIS = 30 * 60 * 1000L
         private const val LOCATION_TIMEOUT_MILLIS = 20_000L
+        private const val HTTP_TIMEOUT_SECONDS = 15L
+        private const val HTTP_CALL_TIMEOUT_SECONDS = 30L
         private val USER_AGENT =
             "ExpressiveLauncher/${BuildConfig.VERSION_NAME} github.com/denson9874/ExpressiveLauncher"
     }

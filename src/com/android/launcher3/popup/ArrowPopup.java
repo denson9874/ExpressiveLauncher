@@ -613,6 +613,11 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
     protected void animateOpen() {
         setVisibility(View.VISIBLE);
         if (!ValueAnimator.areAnimatorsEnabled()) {
+            AnimatorSet openAnim = new AnimatorSet();
+            onCreateOpenAnimation(openAnim);
+            openAnim.setDuration(0);
+            openAnim.start();
+            openAnim.end();
             setAlpha(1f);
             setScaleX(1f);
             setScaleY(1f);
@@ -676,6 +681,11 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         }
         mIsOpen = false;
         if (!ValueAnimator.areAnimatorsEnabled()) {
+            AnimatorSet closeAnim = new AnimatorSet();
+            onCreateCloseAnimation(closeAnim);
+            closeAnim.setDuration(0);
+            closeAnim.start();
+            closeAnim.end();
             mOpenCloseAnimator = null;
             if (mDeferContainerRemoval) {
                 setVisibility(INVISIBLE);

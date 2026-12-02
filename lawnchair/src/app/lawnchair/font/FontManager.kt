@@ -16,14 +16,23 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 @LauncherAppSingleton
-class FontManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class FontManager(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val fontCache = FontCache.INSTANCE.get(context)
 

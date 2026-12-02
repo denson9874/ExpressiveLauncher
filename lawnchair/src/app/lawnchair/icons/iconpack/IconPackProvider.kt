@@ -1,11 +1,17 @@
 package app.lawnchair.icons.iconpack
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
 import android.os.UserHandle
+import android.util.Log
+import android.util.LruCache
+import androidx.core.content.ContextCompat
 import app.lawnchair.icons.ClockMetadata
 import app.lawnchair.icons.CustomAdaptiveIconDrawable
 import app.lawnchair.icons.CustomIconImages
@@ -17,15 +23,64 @@ import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.icons.ClockDrawableWrapper
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 
 @LauncherAppSingleton
-class IconPackProvider @Inject constructor(
-    @ApplicationContext private val context: Context,
+class IconPackProvider(
+    private val context: Context,
 ) : SafeCloseable {
 
-    private val iconPacks = mutableMapOf<String, IconPack?>()
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
+
+    private val lock = Any()
+    private val iconPacks = object : LruCache<String, IconPack>(MAX_CACHED_PACKS) {
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: IconPack,
+            newValue: IconPack?,
+        ) {
+            if (oldValue !== newValue) {
+                oldValue.close()
+            }
+        }
+    }
+
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val changedPackage = intent.data?.schemeSpecificPart ?: return
+            synchronized(lock) {
+                iconPacks.remove(changedPackage)
+            }
+        }
+    }
+    private var receiverRegistered = false
+
+    init {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                packageChangeReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            receiverRegistered = true
+        }
+    }
 
     fun getIconPackOrSystem(packageName: String): IconPack? {
         if (packageName.isEmpty()) return SystemIconPack(context, packageName)
@@ -36,12 +91,17 @@ class IconPackProvider @Inject constructor(
         if (packageName.isEmpty()) {
             return null
         }
-        return iconPacks.getOrPut(packageName) {
-            try {
+        synchronized(lock) {
+            iconPacks.get(packageName)?.let { return it }
+            val created = try {
                 CustomIconPack(context, packageName)
             } catch (_: PackageManager.NameNotFoundException) {
                 null
             }
+            if (created != null) {
+                iconPacks.put(packageName, created)
+            }
+            return created
         }
     }
 
@@ -73,19 +133,27 @@ class IconPackProvider @Inject constructor(
                     )
                 }
             }
-        } catch (t: Throwable) {
-            // Ignore
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to wrap dynamic clock drawable for ${iconEntry.name}", e)
         }
 
         return drawable
     }
 
     override fun close() {
-        iconPacks.values.filterNotNull().forEach(IconPack::close)
-        iconPacks.clear()
+        if (receiverRegistered) {
+            receiverRegistered = false
+            runCatching { context.unregisterReceiver(packageChangeReceiver) }
+        }
+        synchronized(lock) {
+            iconPacks.evictAll()
+        }
     }
 
     companion object {
+        private const val TAG = "IconPackProvider"
+        private const val MAX_CACHED_PACKS = 3
+
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getIconPackProvider)
     }

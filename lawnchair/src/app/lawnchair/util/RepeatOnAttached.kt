@@ -16,6 +16,7 @@ fun View.repeatOnAttached(block: suspend CoroutineScope.() -> Unit) {
 
     val mutex = Mutex()
     observeAttachedState { isAttached ->
+        launchedJob?.cancel()
         if (isAttached) {
             launchedJob = MainScope().launch(
                 context = Dispatchers.Main.immediate,
@@ -29,7 +30,6 @@ fun View.repeatOnAttached(block: suspend CoroutineScope.() -> Unit) {
             }
             return@observeAttachedState
         }
-        launchedJob?.cancel()
         launchedJob = null
     }
 }

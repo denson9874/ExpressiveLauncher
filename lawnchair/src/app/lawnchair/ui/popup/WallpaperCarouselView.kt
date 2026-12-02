@@ -79,9 +79,11 @@ class WallpaperCarouselView @JvmOverloads constructor(
         }
     }
 
+    private val activeWidthAnimators = mutableMapOf<CardView, ValueAnimator>()
+
     private val iconFrame = IconFrame(context).apply {
         setIcon(R.drawable.ic_tick)
-        setBackgroundWithRadius(Themes.getColorAccent(context), 100F)
+        setCircularBackground(Themes.getColorAccent(context))
     }
 
     init {
@@ -126,6 +128,8 @@ class WallpaperCarouselView @JvmOverloads constructor(
         renderJob?.cancel()
         renderScope = createRenderScope()
 
+        activeWidthAnimators.values.forEach { it.cancel() }
+        activeWidthAnimators.clear()
         removeAllViews()
         val widths = calculateWallpaperCarouselWidths(calculateTotalWidth(), items.size)
         items.forEachIndexed { index, item ->
@@ -437,6 +441,8 @@ class WallpaperCarouselView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        activeWidthAnimators.values.forEach { it.cancel() }
+        activeWidthAnimators.clear()
         removeCallbacks(renderWallpapersRunnable)
         renderPosted = false
         renderJob?.cancel()
@@ -501,13 +507,20 @@ class WallpaperCarouselView @JvmOverloads constructor(
                     widths.collapsedWidth
                 }
                 if (cardView.layoutParams.width != targetWidth) {
-                    ValueAnimator.ofInt(cardView.layoutParams.width, targetWidth).apply {
-                        duration = WIDTH_ANIMATION_DURATION_MILLIS
-                        addUpdateListener {
-                            cardView.layoutParams.width = it.animatedValue as Int
-                            cardView.requestLayout()
+                    activeWidthAnimators.remove(cardView)?.cancel()
+                    if (!ValueAnimator.areAnimatorsEnabled()) {
+                        cardView.layoutParams.width = targetWidth
+                        cardView.requestLayout()
+                    } else {
+                        val animator = ValueAnimator.ofInt(cardView.layoutParams.width, targetWidth).apply {
+                            duration = WIDTH_ANIMATION_DURATION_MILLIS
+                            addUpdateListener {
+                                cardView.layoutParams.width = it.animatedValue as Int
+                                cardView.requestLayout()
+                            }
+                            start()
                         }
-                        start()
+                        activeWidthAnimators[cardView] = animator
                     }
                 }
                 if (index == currentItemIndex) addIconFrameToCenter(cardView)

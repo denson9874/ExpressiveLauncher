@@ -93,32 +93,40 @@ class AllAppsActionManager(
         bgExecutor.execute {
             val accessibilityManager =
                 context.getSystemService(AccessibilityManager::class.java) ?: return@execute
-            if (shouldRegisterAction) {
-                val allAppsPendingIntent = createAllAppsPendingIntent()
-                accessibilityManager.registerSystemAction(
-                    RemoteAction(
-                        Icon.createWithResource(context, R.drawable.ic_apps),
-                        context.getString(R.string.all_apps_label),
-                        context.getString(R.string.all_apps_label),
-                        allAppsPendingIntent,
-                    ),
-                    GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS,
-                )
-                quickstepKeyGestureEventsManager.registerAllAppsKeyGestureEvent(
-                    allAppsPendingIntent
-                )
-            } else {
-                accessibilityManager.unregisterSystemAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
-                quickstepKeyGestureEventsManager.unregisterAllAppsKeyGestureEvent()
+            try {
+                if (shouldRegisterAction) {
+                    val allAppsPendingIntent = createAllAppsPendingIntent()
+                    accessibilityManager.registerSystemAction(
+                        RemoteAction(
+                            Icon.createWithResource(context, R.drawable.ic_apps),
+                            context.getString(R.string.all_apps_label),
+                            context.getString(R.string.all_apps_label),
+                            allAppsPendingIntent,
+                        ),
+                        GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS,
+                    )
+                    quickstepKeyGestureEventsManager.registerAllAppsKeyGestureEvent(
+                        allAppsPendingIntent
+                    )
+                } else {
+                    accessibilityManager.unregisterSystemAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
+                    quickstepKeyGestureEventsManager.unregisterAllAppsKeyGestureEvent()
+                }
+            } catch (e: SecurityException) {
+                android.util.Log.w("AllAppsActionManager", "System action accessibility update denied", e)
             }
         }
     }
 
     fun onDestroy() {
         isActionRegistered = false
-        context
-            .getSystemService(AccessibilityManager::class.java)
-            ?.unregisterSystemAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
+        try {
+            context
+                .getSystemService(AccessibilityManager::class.java)
+                ?.unregisterSystemAction(GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS)
+        } catch (e: SecurityException) {
+            android.util.Log.w("AllAppsActionManager", "System action unregister denied", e)
+        }
         quickstepKeyGestureEventsManager.unregisterAllAppsKeyGestureEvent()
         SettingsCache.INSTANCE[context].unregister(
             USER_SETUP_COMPLETE_URI,

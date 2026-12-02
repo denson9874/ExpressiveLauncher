@@ -60,7 +60,11 @@ fun Context.getSystemAccent(darkTheme: Boolean): Int {
 }
 
 @Composable
-fun preferenceGroupColor() = (if (isSelectedThemeDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceBright)
+fun preferenceGroupColor() = if (isSelectedThemeDark && LocalPureBlackEnabled.current) {
+    MaterialTheme.colorScheme.surfaceContainerHigh
+} else {
+    MaterialTheme.colorScheme.surfaceContainer
+}
 
 @Composable
 fun dividerColor() = MaterialTheme.colorScheme.outlineVariant

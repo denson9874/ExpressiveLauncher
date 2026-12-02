@@ -224,6 +224,7 @@ public class TaskbarManagerImpl implements DisplayDecorationListener {
     // already in recreate process due to transition callback, don't recreate for
     // DisplayInfoChangeListener.
     private boolean mShouldIgnoreNextDesktopModeChangeFromDisplayControllerForPrimary = false;
+    private final boolean mRegisteredViaWmDecors;
 
     private class RecreationListener implements DisplayController.DisplayInfoChangeListener {
         @Override
@@ -510,8 +511,10 @@ public class TaskbarManagerImpl implements DisplayDecorationListener {
                 .register(USER_SETUP_COMPLETE_URI, mOnSettingsChangeListener);
         SettingsCache.INSTANCE.get(mPrimaryWindowContext)
                 .register(NAV_BAR_KIDS_MODE, mOnSettingsChangeListener);
-        if (Utilities.ATLEAST_BAKLAVA_1 && DesktopExperienceFlags.ENABLE_SYS_DECORS_CALLBACKS_VIA_WM.isTrue()
-                && DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue()) {
+        mRegisteredViaWmDecors = Utilities.ATLEAST_BAKLAVA_1
+                && DesktopExperienceFlags.ENABLE_SYS_DECORS_CALLBACKS_VIA_WM.isTrue()
+                && DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue();
+        if (mRegisteredViaWmDecors) {
             displaysWithDecorationsRepositoryCompat
                     .registerDisplayDecorationListener(this, dispatcher);
         } else {
@@ -1211,15 +1214,11 @@ public class TaskbarManagerImpl implements DisplayDecorationListener {
             }
         }
 
-        if (LawnchairApp.isRecentsEnabled()) {
-            SettingsCache.INSTANCE.get(mPrimaryWindowContext)
+        SettingsCache.INSTANCE.get(mPrimaryWindowContext)
                 .unregister(USER_SETUP_COMPLETE_URI, mOnSettingsChangeListener);
-            SettingsCache.INSTANCE.get(mPrimaryWindowContext)
+        SettingsCache.INSTANCE.get(mPrimaryWindowContext)
                 .unregister(NAV_BAR_KIDS_MODE, mOnSettingsChangeListener);
-        }
-        // Lawnchair-TODO: DesktopExperienceFlags.ENABLE_SYS_DECORS_CALLBACKS_VIA_WM.isTrue()
-        //                && DesktopExperienceFlags.ENABLE_DISPLAY_CONTENT_MODE_MANAGEMENT.isTrue()
-        if (false) {
+        if (mRegisteredViaWmDecors) {
             mDisplaysWithDecorationsRepositoryCompat.unregisterDisplayDecorationListener(this);
         } else {
             SystemDecorationChangeObserver.getINSTANCE().get(mPrimaryWindowContext)

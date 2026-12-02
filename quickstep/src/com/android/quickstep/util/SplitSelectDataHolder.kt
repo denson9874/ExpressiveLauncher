@@ -28,6 +28,7 @@ import android.content.pm.ShortcutInfo
 import android.os.UserHandle
 import android.util.Log
 import com.android.internal.annotations.VisibleForTesting
+import com.android.launcher3.Utilities
 import com.android.launcher3.logging.StatsLogManager.EventEnum
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.shortcuts.ShortcutKey
@@ -221,6 +222,12 @@ class SplitSelectDataHolder(var context: Context?) {
             throw IllegalStateException("Invalid intent to convert to PendingIntent")
         }
 
+        val pendingIntentFlags =
+            if (Utilities.ATLEAST_U) {
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT
+            } else {
+                PendingIntent.FLAG_MUTABLE
+            }
         return if (intent == null) {
             null
         } else if (user != null) {
@@ -228,7 +235,7 @@ class SplitSelectDataHolder(var context: Context?) {
                 context,
                 0,
                 intent,
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT,
+                pendingIntentFlags,
                 null /* options */,
                 user
             )
@@ -237,7 +244,7 @@ class SplitSelectDataHolder(var context: Context?) {
                 context,
                 0,
                 intent,
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT
+                pendingIntentFlags
             )
         }
     }

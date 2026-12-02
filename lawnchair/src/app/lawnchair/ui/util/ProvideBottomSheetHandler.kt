@@ -16,8 +16,12 @@
 
 package app.lawnchair.ui.util
 
+import android.animation.ValueAnimator
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +36,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +47,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.android.systemui.shared.system.BlurUtils
+import java.util.function.Consumer
 import kotlinx.coroutines.launch
 
 internal val LocalBottomSheetHandler = staticCompositionLocalOf { BottomSheetHandler() }
@@ -95,6 +102,8 @@ fun ProvideBottomSheetHandler(
     CompositionLocalProvider(LocalBottomSheetHandler provides bottomSheetHandler) {
         val windowInsets = if (bottomSheetState.isVisible) WindowInsets.navigationBars else WindowInsets(0.dp)
 
+        val context = LocalContext.current
+        val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
         val animatedFraction by animateFloatAsState(
             targetValue = if (
                 bottomSheetState.targetValue == SheetValue.PartiallyExpanded ||
@@ -104,11 +113,41 @@ fun ProvideBottomSheetHandler(
             } else {
                 0f
             },
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = if (animatorsEnabled) {
+                spring(stiffness = Spring.StiffnessMediumLow)
+            } else {
+                snap()
+            },
             label = "BottomSheetBlurFraction",
         )
 
-        val supportsBlur = BlurUtils.supportsBlursOnWindows()
+        val blurHardwareSupported = remember { BlurUtils.supportsBlursOnWindows() }
+        var crossWindowBlurEnabled by remember(context, blurHardwareSupported) {
+            mutableStateOf(
+                if (blurHardwareSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled ?: true
+                } else {
+                    blurHardwareSupported
+                },
+            )
+        }
+        DisposableEffect(context, blurHardwareSupported) {
+            if (!blurHardwareSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                onDispose {}
+            } else {
+                val wm = context.getSystemService(WindowManager::class.java)
+                val listener = Consumer<Boolean> { enabled -> crossWindowBlurEnabled = enabled }
+                if (wm != null) {
+                    runCatching { wm.addCrossWindowBlurEnabledListener(listener) }
+                }
+                onDispose {
+                    if (wm != null) {
+                        runCatching { wm.removeCrossWindowBlurEnabledListener(listener) }
+                    }
+                }
+            }
+        }
+        val supportsBlur = blurHardwareSupported && crossWindowBlurEnabled
         val blur = dimensionResource(R.dimen.max_depth_blur_radius_enhanced) * animatedFraction
         val scrimAlpha = 0.32f * animatedFraction
 
@@ -128,7 +167,7 @@ fun ProvideBottomSheetHandler(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = scrimAlpha)),
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha)),
                     )
                 }
 

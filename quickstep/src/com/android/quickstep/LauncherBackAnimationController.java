@@ -120,6 +120,7 @@ public class LauncherBackAnimationController {
     private RemoteAnimationTarget mLauncherTarget;
     private View mLauncherTargetView;
     private final SurfaceControl.Transaction mTransaction = new SurfaceControl.Transaction();
+    private boolean mTransactionClosed = false;
     private float mBackProgress = 0;
     private boolean mBackInProgress = false;
     private boolean mWaitStartTransition = false;
@@ -195,7 +196,11 @@ public class LauncherBackAnimationController {
             mHandler.post(() -> {
                 LauncherBackAnimationController controller = mControllerRef.get();
                 if (controller != null) {
-                    mProgressAnimator.onBackCancelled(controller::onCancelFinished);
+                    if (mProgressAnimator != null) {
+                        mProgressAnimator.onBackCancelled(controller::onCancelFinished);
+                    } else {
+                        controller.onCancelFinished();
+                    }
                 }
             });
         }
@@ -214,7 +219,9 @@ public class LauncherBackAnimationController {
                         }
                     }
                 }
-                mProgressAnimator.reset();
+                if (mProgressAnimator != null) {
+                    mProgressAnimator.reset();
+                }
             });
         }
 
@@ -224,8 +231,9 @@ public class LauncherBackAnimationController {
                 LauncherBackAnimationController controller = mControllerRef.get();
                 if (controller == null
                         || controller.mLauncher == null
-                        || !controller.mLauncher.isStarted()) {
-                    // Skip animating back progress if Launcher isn't visible yet.
+                        || !controller.mLauncher.isStarted()
+                        || mProgressAnimator == null) {
+                    // Skip animating back progress if Launcher isn't visible yet or unsupported.
                     return;
                 }
                 mProgressAnimator.onBackProgressed(backMotionEvent);
@@ -239,12 +247,14 @@ public class LauncherBackAnimationController {
                 if (controller != null) {
                     controller.initBackMotion(backEvent);
                     controller.tryStartBackAnimation();
-                    mProgressAnimator.onBackStarted(backEvent, event -> {
-                        float backProgress = event.getProgress();
-                        controller.mBackProgress =
-                                mProgressInterpolator.getInterpolation(backProgress);
-                        controller.updateBackProgress(controller.mBackProgress, event);
-                    });
+                    if (mProgressAnimator != null) {
+                        mProgressAnimator.onBackStarted(backEvent, event -> {
+                            float backProgress = event.getProgress();
+                            controller.mBackProgress =
+                                    mProgressInterpolator.getInterpolation(backProgress);
+                            controller.updateBackProgress(controller.mBackProgress, event);
+                        });
+                    }
                 }
             });
         }
@@ -333,7 +343,9 @@ public class LauncherBackAnimationController {
         if (mBackCallback != null) {
             SystemUiProxy.INSTANCE.get(mLauncher).clearBackToLauncherCallback(mBackCallback);
         }
-        mProgressAnimator.reset();
+        if (mProgressAnimator != null) {
+            mProgressAnimator.reset();
+        }
         mBackCallback = null;
     }
 
@@ -344,7 +356,9 @@ public class LauncherBackAnimationController {
         // Side note: initBackMotion is never called during the post-commit phase if the back
         // gesture was committed (not cancelled). BackAnimationController prevents that. Therefore
         // we don't have to handle that case.
-        mProgressAnimator.removeOnBackCancelledFinishCallback();
+        if (mProgressAnimator != null) {
+            mProgressAnimator.removeOnBackCancelledFinishCallback();
+        }
 
         if (!removeDepartTargetFromMotion()) {
             RemoteAnimationTarget appTarget = backEvent.getDepartingAnimationTarget();
@@ -357,7 +371,9 @@ public class LauncherBackAnimationController {
         mInitialTouchPos.set(backEvent.getTouchX(), backEvent.getTouchY());
     }
     private void tryStartBackAnimation() {
-        if (mBackTarget == null || (removeDepartTargetFromMotion() && !mBackInProgress)) {
+        if (mBackTarget == null || mBackTarget.leash == null || !mBackTarget.leash.isValid()
+                || mTransactionClosed
+                || (removeDepartTargetFromMotion() && !mBackInProgress)) {
             return;
         }
 
@@ -415,6 +431,9 @@ public class LauncherBackAnimationController {
     }
 
     void addScrimLayer() {
+        if (mTransactionClosed) {
+            return;
+        }
         SurfaceControl parent = mLauncherTarget != null ? mLauncherTarget.leash : null;
         if (parent == null || !parent.isValid()) {
             // Parent surface is not ready at the moment. Retry later.
@@ -447,7 +466,7 @@ public class LauncherBackAnimationController {
         }
         SurfaceControl scrimLayer = mScrimLayer;
         mScrimLayer = null;
-        if (scrimLayer.isValid()) {
+        if (scrimLayer.isValid() && !mTransactionClosed) {
             mTransaction.remove(scrimLayer);
             applyTransaction();
         }
@@ -496,13 +515,17 @@ public class LauncherBackAnimationController {
     }
 
     private void setBlur(int blurRadius) {
-        if (Flags.predictiveBackToHomeBlur()) {
+        if (Flags.predictiveBackToHomeBlur() && !mTransactionClosed
+                && mScrimLayer != null && mScrimLayer.isValid()) {
             mTransaction.setBackgroundBlurRadius(mScrimLayer, blurRadius);
         }
     }
 
     /** Transform the target window to match the target rect. */
     private void applyTransform(RectF targetRect, float cornerRadius) {
+        if (mTransactionClosed || mBackTarget == null || mBackTarget.leash == null) {
+            return;
+        }
         final float scale = targetRect.width() / mStartRect.width();
         mTransformMatrix.reset();
         mTransformMatrix.setScale(scale, scale);
@@ -517,6 +540,9 @@ public class LauncherBackAnimationController {
     }
 
     private void applyTransaction() {
+        if (mTransactionClosed) {
+            return;
+        }
         mTransaction.setFrameTimelineVsync(Choreographer.getInstance().getVsyncId());
         mTransaction.apply();
     }
@@ -574,11 +600,11 @@ public class LauncherBackAnimationController {
 
     private void finishAnimation() {
         mLauncher.setPredictiveBackToHomeInProgress(false);
-        if (mBackTarget != null && mBackTarget.leash.isValid()) {
+        if (mBackTarget != null && mBackTarget.leash != null && mBackTarget.leash.isValid()) {
             mBackTarget.leash.release();
         }
         mBackTarget = null;
-        if (mLauncherTarget != null && mLauncherTarget.leash.isValid()) {
+        if (mLauncherTarget != null && mLauncherTarget.leash != null && mLauncherTarget.leash.isValid()) {
             mLauncherTarget.leash.release();
         }
         mLauncherTarget = null;
@@ -625,7 +651,7 @@ public class LauncherBackAnimationController {
         mScrimAlphaAnimator = ValueAnimator.ofFloat(1, 0);
         mScrimAlphaAnimator.addUpdateListener(animation -> {
             float value = (Float) animation.getAnimatedValue();
-            if (mScrimLayer != null && mScrimLayer.isValid()) {
+            if (!mTransactionClosed && mScrimLayer != null && mScrimLayer.isValid()) {
                 mTransaction.setAlpha(mScrimLayer, value * mScrimAlpha);
                 setBlur((int) lerp(mLastBlurRadius, 0, 1f - value));
                 applyTransaction();
@@ -663,6 +689,15 @@ public class LauncherBackAnimationController {
      */
     public void unregisterComponentCallbacks() {
         mLauncher.unregisterComponentCallbacks(mComponentCallbacks);
+        if (mScrimAlphaAnimator != null && mScrimAlphaAnimator.isRunning()) {
+            mScrimAlphaAnimator.cancel();
+            mScrimAlphaAnimator = null;
+        }
+        removeScrimLayer();
+        if (!mTransactionClosed) {
+            mTransactionClosed = true;
+            mTransaction.close();
+        }
     }
 
     /**
@@ -682,12 +717,15 @@ public class LauncherBackAnimationController {
         if (mOverridingStatusBarFlags == overridingStatusBarFlags) {
             return;
         }
+        if (overridingStatusBarFlags && mBackTarget == null) {
+            return;
+        }
 
         mOverridingStatusBarFlags = overridingStatusBarFlags;
         final boolean isBackgroundDark =
                 (mLauncher.getWindow().getDecorView().getSystemUiVisibility()
                         & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) == 0;
-        final AppearanceRegion region = mOverridingStatusBarFlags
+        final AppearanceRegion region = (mOverridingStatusBarFlags && mBackTarget != null)
                 ? new AppearanceRegion(!isBackgroundDark ? APPEARANCE_LIGHT_STATUS_BARS : 0,
                         mBackTarget.windowConfiguration.getBounds())
                 : null;

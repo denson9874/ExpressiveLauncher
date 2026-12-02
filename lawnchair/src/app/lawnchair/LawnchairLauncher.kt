@@ -20,6 +20,7 @@ import android.animation.AnimatorSet
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -40,6 +41,7 @@ import app.lawnchair.gestures.GestureController
 import app.lawnchair.gestures.VerticalSwipeTouchController
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.gestures.ui.LawnchairShortcutActivity
+import app.lawnchair.icons.LawnchairIconProvider
 import app.lawnchair.icons.themedIconsSupported
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.PreferenceManager
@@ -47,6 +49,7 @@ import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
 import app.lawnchair.root.RootHelperManager
 import app.lawnchair.root.RootNotAvailableException
+import app.lawnchair.theme.PureBlackTheme
 import app.lawnchair.theme.StatusBarBackgroundPolicy
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.ui.popup.LauncherOptionsPopup
@@ -150,6 +153,11 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     private lateinit var colorScheme: ColorScheme
+    private var pureBlackEnabled = false
+    private var isDarkTheme = false
+    private val themeChangeListener = ThemeProvider.ColorSchemeChangeListener {
+        updateTheme()
+    }
 
     // L04b: set while Gestures > Back button has an action, so a back swipe on Home runs it.
     private var hasBackButtonAction = false
@@ -263,6 +271,9 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
 
         colorScheme = themeProvider.colorScheme
+        pureBlackEnabled = PureBlackTheme.isEnabled(this)
+        isDarkTheme = Utilities.isDarkTheme(this)
+        themeProvider.addListener(themeChangeListener)
 
         showQuickstepWarningIfNecessary()
 
@@ -315,16 +326,33 @@ class LawnchairLauncher : QuickstepLauncher() {
                 LawnchairShortcut.HIDE_APP,
                 LawnchairShortcut.OPEN_IN_STORE,
             ),
-            if (LawnchairApp.isRecentsEnabled) Stream.of(LawnchairShortcut.PAUSE_APPS) else Stream.empty(),
+            if (
+                LawnchairApp.isRecentsEnabled &&
+                checkSelfPermission(PERMISSION_SUSPEND_APPS) == PackageManager.PERMISSION_GRANTED
+            ) {
+                Stream.of(LawnchairShortcut.PAUSE_APPS)
+            } else {
+                Stream.empty()
+            },
         ),
     )
 
     fun updateTheme() {
-        if (themeProvider.colorScheme != colorScheme) {
-            recreate()
+        val newPureBlack = PureBlackTheme.isEnabled(this)
+        val newIsDark = Utilities.isDarkTheme(this)
+        if (themeProvider.colorScheme != colorScheme ||
+            newPureBlack != pureBlackEnabled ||
+            newIsDark != isDarkTheme
+        ) {
+            recreateIfNotScheduled()
         } else {
             mWallpaperThemeManager.updateTheme()
         }
+    }
+
+    override fun onDestroy() {
+        themeProvider.removeListener(themeChangeListener)
+        super.onDestroy()
     }
 
     override fun onStateBack() {
@@ -498,9 +526,16 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     private fun getActivityLaunchOptionsDefault(v: View?): ActivityOptionsWrapper {
+        if (v == null) {
+            val options = Utilities.allowBGLaunch(ActivityOptions.makeBasic())
+            if (Utilities.ATLEAST_T) {
+                options.splashScreenStyle = SplashScreen.SPLASH_SCREEN_STYLE_ICON
+            }
+            return ActivityOptionsWrapper(options, RunnableList())
+        }
         var left = 0
         var top = 0
-        var width = v!!.measuredWidth
+        var width = v.measuredWidth
         var height = v.measuredHeight
         if (v is BubbleTextView) {
             // Launch from center of icon, not entire view
@@ -528,6 +563,16 @@ class LawnchairLauncher : QuickstepLauncher() {
         options.launchDisplayId = if (v.display != null) v.display.displayId else Display.DEFAULT_DISPLAY
         val callback = RunnableList()
         return ActivityOptionsWrapper(options, callback)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LawnchairIconProvider.setLauncherVisible(true)
+    }
+
+    override fun onStop() {
+        LawnchairIconProvider.setLauncherVisible(false)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -605,6 +650,7 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     companion object {
+        private const val PERMISSION_SUSPEND_APPS = "android.permission.SUSPEND_APPS"
         private const val FLAG_RECREATE = 1 shl 0
         private const val FLAG_RESTART = 1 shl 1
 

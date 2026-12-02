@@ -38,6 +38,7 @@
     </style>
 
     <style name="LauncherTheme" parent="@style/DynamicColorsBaseLauncherTheme">
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:textColorSecondary">#DE000000</item>
         <item name="groupHighlight">@color/materialColorSurfaceContainerHigh</item>
         <item name="allAppsScrimColor">@color/materialColorSurfaceDim</item>
@@ -118,6 +119,8 @@
     </style>
 
     <style name="LauncherTheme.Dark" parent="@style/LauncherTheme">
+        <item name="android:isLightTheme">false</item>
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:textColorPrimary">@color/text_color_primary_dark</item>
         <item name="android:textColorSecondary">@color/text_color_secondary_dark</item>
         <item name="android:textColorTertiary">@color/text_color_tertiary_dark</item>

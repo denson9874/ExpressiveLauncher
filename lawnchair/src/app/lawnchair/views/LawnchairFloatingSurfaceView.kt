@@ -17,7 +17,6 @@ import android.util.AttributeSet
 import android.util.Log
 import android.util.Pair
 import android.view.MotionEvent
-import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -37,9 +36,7 @@ import com.android.launcher3.LauncherAnimUtils
 import com.android.launcher3.QuickstepTransitionManager.CONTENT_SCALE_DURATION
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
-import com.android.launcher3.statehandlers.DepthController
 import com.android.launcher3.util.Executors
-import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.window.RefreshRateTracker.Companion.getSingleFrameMs
 import com.android.launcher3.views.FloatingIconView.getLocationBoundsForView
 import com.android.launcher3.views.FloatingIconViewCompanion.setPropertiesVisible
@@ -97,8 +94,12 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
     }
 
     private fun removeViewFromParent() {
-        if (mIconBitmap != null) {
-            mIconBitmap!!.recycle()
+        synchronized(this) {
+            mIconBitmap?.let { bitmap ->
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
             mIconBitmap = null
         }
         mLauncher.dragLayer.removeViewInLayout(this)
@@ -169,77 +170,6 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
         return Pair<AnimatorSet?, Runnable?>(launcherAnimator, endListener)
     }
 
-    private fun getBackgroundAnimator(): ObjectAnimator {
-        val depthController = DepthController(mLauncher)
-        val targetDepth = mLauncher.stateManager.state.getDepth<LawnchairLauncher?>(mLauncher)
-
-        val backgroundRadiusAnim = createDepthAnimator(
-            depthController,
-            targetDepth,
-            onEnd = {
-                if (Utilities.ATLEAST_R) {
-                    val viewRootImpl = mLauncher.dragLayer.getViewRootImpl()
-                    val parent = viewRootImpl?.surfaceControl
-                    val dimLayer: SurfaceControl = SurfaceControl.Builder()
-                        .setName("Blur layer")
-                        .setParent(parent)
-                        .setOpaque(false)
-                        .setEffectLayer()
-                        .build()
-
-                    createDepthAnimator(
-                        depthController,
-                        mLauncher.depthController.stateDepth.value,
-                    ) {
-                        depthController.dispose()
-                        try {
-                            SurfaceControl.Transaction().use { transaction ->
-                                if (dimLayer.isValid) {
-                                    transaction.remove(dimLayer).apply()
-                                }
-                            }
-                        } finally {
-                            dimLayer.release()
-                        }
-                    }.start()
-                } else {
-                    createDepthAnimator(
-                        depthController,
-                        mLauncher.depthController.stateDepth.value,
-                    ) {
-                        depthController.dispose()
-                    }.start()
-                }
-            },
-        )
-
-        return backgroundRadiusAnim
-    }
-
-    private fun createDepthAnimator(
-        depthController: DepthController,
-        targetDepth: Float,
-        onEnd: (() -> Unit)? = null,
-    ): ObjectAnimator {
-        return ObjectAnimator.ofFloat(
-            depthController.stateDepth,
-            MultiPropertyFactory.MULTI_PROPERTY_VALUE,
-            targetDepth,
-        ).apply {
-            duration = CONTENT_SCALE_DURATION.toLong() * 2
-            interpolator = Interpolators.DECELERATE_2
-            onEnd?.let {
-                addListener(
-                    object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            it()
-                        }
-                    },
-                )
-            }
-        }
-    }
-
     override fun onDetachedFromWindow() {
         cancelBounceAnims(resetTranslation = true)
         super.onDetachedFromWindow()
@@ -252,10 +182,11 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
     }
 
     fun getIcon(): View? {
+        val contract = mContract ?: return null
         return mLauncher.getFirstHomeElementForAppClose(
             null, /* StableViewInfo */
-            mContract!!.componentName.packageName,
-            mContract!!.user,
+            contract.componentName.packageName,
+            contract.user,
         )
     }
 
@@ -318,18 +249,23 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
             lp.height = mIconPosition.height().roundToInt()
             lp.leftMargin = mIconPosition.left.roundToInt()
             lp.topMargin = mIconPosition.top.roundToInt()
+            mSurfaceView.requestLayout()
         }
     }
 
     private fun drawIconOnBitmap() {
-        if (mIcon != null && !mIconBounds.isEmpty) {
+        synchronized(this) {
+            val icon = mIcon ?: return
+            val bitmap = mIconBitmap ?: return
+            if (bitmap.isRecycled || mIconBounds.isEmpty) return
             setCurrentIconVisible(true)
             try {
-                val c = Canvas(mIconBitmap!!)
+                val c = Canvas(bitmap)
+                c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
                 c.translate(-mIconBounds.left.toFloat(), -mIconBounds.top.toFloat())
-                mIcon!!.draw(c)
-            } catch (t: Throwable) {
-                Log.e(this.javaClass.name, "drawIconOnBitmap: ", t)
+                icon.draw(c)
+            } catch (e: Exception) {
+                Log.e(this.javaClass.name, "drawIconOnBitmap: ", e)
             }
             setCurrentIconVisible(false)
         }
@@ -401,16 +337,31 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
 
     private fun drawOnSurface() {
         val surfaceHolder = mSurfaceView.holder
-        if (!surfaceHolder.surface.isValid || mIconBitmap == null) return
-
         synchronized(this) {
-            val c = surfaceHolder.lockHardwareCanvas()
+            val bitmap = mIconBitmap ?: return
+            if (bitmap.isRecycled || !surfaceHolder.surface.isValid) return
+
+            val c = try {
+                surfaceHolder.lockHardwareCanvas()
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "Unable to lock hardware canvas for floating surface", e)
+                return
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Invalid surface while locking hardware canvas", e)
+                return
+            }
             if (c != null) {
                 try {
                     c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                    c.drawBitmap(mIconBitmap!!, 0f, 0f, null)
+                    c.drawBitmap(bitmap, 0f, 0f, null)
                 } finally {
-                    surfaceHolder.unlockCanvasAndPost(c)
+                    try {
+                        surfaceHolder.unlockCanvasAndPost(c)
+                    } catch (e: IllegalStateException) {
+                        Log.w(TAG, "Unable to unlock floating surface canvas", e)
+                    } catch (e: IllegalArgumentException) {
+                        Log.w(TAG, "Invalid surface while unlocking canvas", e)
+                    }
                 }
             }
         }
@@ -423,10 +374,13 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
     }
 
     companion object {
+        private const val TAG = "LawnchairFloatingSurfaceView"
+
         /**
          * Shows the surfaceView for the provided contract
          */
         fun show(launcher: LawnchairLauncher, contract: GestureNavContract?) {
+            if (contract == null) return
             val view: LawnchairFloatingSurfaceView =
                 launcher.viewCache.getView(
                     R.layout.floating_surface_view,
@@ -440,11 +394,11 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
             val startDelay = launcher.getSingleFrameMs()
             val launcherContentAnimator: Pair<AnimatorSet?, Runnable?> =
                 view.getLauncherContentAnimator(startDelay)
-            anim.playTogether(launcherContentAnimator.first, view.getBackgroundAnimator())
+            launcherContentAnimator.first?.let { anim.play(it) }
             anim.addListener(
                 object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        launcherContentAnimator.second!!.run()
+                        launcherContentAnimator.second?.run()
                     }
                 },
             )

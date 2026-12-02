@@ -46,6 +46,7 @@ import com.android.launcher3.icons.ClockDrawableWrapper
 import com.android.launcher3.icons.LauncherIconProvider
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.SafeCloseable
+import java.util.concurrent.CopyOnWriteArraySet
 import javax.inject.Inject
 import org.xmlpull.v1.XmlPullParser
 
@@ -181,8 +182,7 @@ class LawnchairIconProvider @Inject constructor(
         return if (monochrome == null) baseIcon else ThemedIconLayer(baseIcon, monochrome)
     }
 
-    private fun AdaptiveIconDrawable.monochromeCompat(): Drawable? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) monochrome else null
+    private fun AdaptiveIconDrawable.monochromeCompat(): Drawable? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) monochrome else null
 
     override fun getStateForApp(info: ApplicationInfo?): String {
         val base = super.getStateForApp(info)
@@ -326,52 +326,131 @@ class LawnchairIconProvider @Inject constructor(
 
     private class CalendarAndClockChangeReceiver(
         private val context: Context,
-        handler: Handler,
+        private val handler: Handler,
         private val iconPack: IconPack,
         private val callback: IconChangeListener,
-    ) : BroadcastReceiver(),
-        SafeCloseable {
+    ) : SafeCloseable {
 
-        init {
-            val filter = IntentFilter(ACTION_TIMEZONE_CHANGED)
-            filter.addAction(ACTION_TIME_TICK)
-            filter.addAction(ACTION_TIME_CHANGED)
-            filter.addAction(ACTION_DATE_CHANGED)
-            ContextCompat.registerReceiver(
-                context,
-                this,
-                filter,
-                null,
-                handler,
-                ContextCompat.RECEIVER_EXPORTED,
-            )
-        }
+        @Volatile
+        private var closed = false
+        private var hasClocks = false
+        private var hasCalendars = false
+        private var baseRegistered = false
+        private var timeTickRegistered = false
 
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                ACTION_TIMEZONE_CHANGED, ACTION_TIME_CHANGED, ACTION_TIME_TICK -> {
-                    context.getSystemService<UserManager>()?.userProfiles?.forEach { user ->
-                        iconPack.getClocks().forEach { componentName ->
-                            callback.onAppIconChanged(
-                                componentName.packageName,
-                                user,
-                            )
-                        }
+        private val baseReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    ACTION_TIMEZONE_CHANGED, ACTION_TIME_CHANGED -> {
+                        if (hasClocks) notifyClocks(context)
+                        if (hasCalendars) notifyCalendars(context)
                     }
-                }
 
-                ACTION_DATE_CHANGED -> {
-                    context.getSystemService<UserManager>()?.userProfiles?.forEach { user ->
-                        iconPack.getCalendars().forEach { componentName ->
-                            callback.onAppIconChanged(componentName.packageName, user)
-                        }
+                    ACTION_DATE_CHANGED -> {
+                        if (hasCalendars) notifyCalendars(context)
                     }
                 }
             }
         }
 
+        private val timeTickReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == ACTION_TIME_TICK && hasClocks) {
+                    notifyClocks(context)
+                }
+            }
+        }
+
+        private val visibilityListener: (Boolean) -> Unit = { visible ->
+            handler.post {
+                if (!closed && hasClocks) {
+                    updateTimeTickRegistration(visible)
+                    if (visible) {
+                        notifyClocks(context)
+                    }
+                }
+            }
+        }
+
+        init {
+            handler.post {
+                if (closed) return@post
+                iconPack.loadBlocking()
+                if (closed) return@post
+                hasClocks = iconPack.getClocks().isNotEmpty()
+                hasCalendars = iconPack.getCalendars().isNotEmpty()
+                if (!hasClocks && !hasCalendars) return@post
+
+                val filter = IntentFilter().apply {
+                    addAction(ACTION_TIMEZONE_CHANGED)
+                    addAction(ACTION_TIME_CHANGED)
+                    if (hasCalendars) {
+                        addAction(ACTION_DATE_CHANGED)
+                    }
+                }
+                ContextCompat.registerReceiver(
+                    context,
+                    baseReceiver,
+                    filter,
+                    null,
+                    handler,
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+                baseRegistered = true
+
+                if (hasClocks) {
+                    visibilityListeners.add(visibilityListener)
+                    updateTimeTickRegistration(launcherVisible)
+                }
+            }
+        }
+
+        private fun updateTimeTickRegistration(shouldRegister: Boolean) {
+            if (shouldRegister && !timeTickRegistered && !closed) {
+                ContextCompat.registerReceiver(
+                    context,
+                    timeTickReceiver,
+                    IntentFilter(ACTION_TIME_TICK),
+                    null,
+                    handler,
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+                timeTickRegistered = true
+            } else if (!shouldRegister && timeTickRegistered) {
+                runCatching { context.unregisterReceiver(timeTickReceiver) }
+                timeTickRegistered = false
+            }
+        }
+
+        private fun notifyClocks(context: Context) {
+            context.getSystemService<UserManager>()?.userProfiles?.forEach { user ->
+                iconPack.getClocks().forEach { componentName ->
+                    callback.onAppIconChanged(componentName.packageName, user)
+                }
+            }
+        }
+
+        private fun notifyCalendars(context: Context) {
+            context.getSystemService<UserManager>()?.userProfiles?.forEach { user ->
+                iconPack.getCalendars().forEach { componentName ->
+                    callback.onAppIconChanged(componentName.packageName, user)
+                }
+            }
+        }
+
         override fun close() {
-            context.unregisterReceiver(this)
+            closed = true
+            visibilityListeners.remove(visibilityListener)
+            handler.post {
+                if (timeTickRegistered) {
+                    runCatching { context.unregisterReceiver(timeTickReceiver) }
+                    timeTickRegistered = false
+                }
+                if (baseRegistered) {
+                    runCatching { context.unregisterReceiver(baseReceiver) }
+                    baseRegistered = false
+                }
+            }
         }
     }
 
@@ -413,5 +492,15 @@ class LawnchairIconProvider @Inject constructor(
 
     companion object {
         const val TAG = "LawnchairIconProvider"
+
+        @Volatile
+        private var launcherVisible = false
+        private val visibilityListeners = CopyOnWriteArraySet<(Boolean) -> Unit>()
+
+        fun setLauncherVisible(visible: Boolean) {
+            if (launcherVisible == visible) return
+            launcherVisible = visible
+            visibilityListeners.forEach { it(visible) }
+        }
     }
 }

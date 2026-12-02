@@ -256,7 +256,9 @@ public final class FileLog {
     public static File[] getLogFiles() {
         try {
             flushAll(null);
-        } catch (InterruptedException e) { }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         File[] files = new File[LOG_DAYS];
         for (int i = 0; i < LOG_DAYS; i++) {
             files[i] = new File(sLogsDirectory, FILE_NAME_PREFIX + i);

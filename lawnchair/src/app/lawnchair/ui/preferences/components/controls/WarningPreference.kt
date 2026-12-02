@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyle
+import app.lawnchair.ui.theme.ExpressiveGroupShape
 import app.lawnchair.ui.theme.LawnchairTheme
+import app.lawnchair.ui.theme.preferenceGroupColor
 import app.lawnchair.ui.util.preview.PreferenceGroupPreviewContainer
 import app.lawnchair.ui.util.preview.PreviewLawnchair
 
@@ -27,7 +29,7 @@ fun WarningPreference(
     text: String,
     modifier: Modifier = Modifier,
     colors: ListItemColors = ListItemDefaults.segmentedColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = preferenceGroupColor(),
     ),
     iconTint: Color = MaterialTheme.colorScheme.error,
     textColor: Color = MaterialTheme.colorScheme.error,
@@ -49,7 +51,7 @@ fun WarningPreference(
     modifier: Modifier = Modifier,
     standalone: Boolean = true,
     colors: ListItemColors = ListItemDefaults.segmentedColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = preferenceGroupColor(),
     ),
     iconTint: Color = MaterialTheme.colorScheme.error,
     textColor: Color = MaterialTheme.colorScheme.error,
@@ -73,12 +75,12 @@ fun WarningPreference(
         },
         shapes = if (standalone) {
             ListItemShapes(
-                shape = MaterialTheme.shapes.large,
-                selectedShape = MaterialTheme.shapes.large,
-                pressedShape = MaterialTheme.shapes.large,
-                focusedShape = MaterialTheme.shapes.large,
-                hoveredShape = MaterialTheme.shapes.large,
-                draggedShape = MaterialTheme.shapes.large,
+                shape = ExpressiveGroupShape,
+                selectedShape = ExpressiveGroupShape,
+                pressedShape = ExpressiveGroupShape,
+                focusedShape = ExpressiveGroupShape,
+                hoveredShape = ExpressiveGroupShape,
+                draggedShape = ExpressiveGroupShape,
             )
         } else {
             ListItemDefaults.shapes()

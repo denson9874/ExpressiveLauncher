@@ -146,6 +146,7 @@ public class GridSizeMigrationDBController {
         }
 
         long migrationStartTime = System.currentTimeMillis();
+        boolean committed = false;
         try (SQLiteTransaction t = new SQLiteTransaction(target.getWritableDatabase())) {
 
             if (shouldMigrateToStrictlyTallerGrid) {
@@ -158,9 +159,8 @@ public class GridSizeMigrationDBController {
                             TABLE_NAME);
                 }
 
-                // Save current configuration, so that the migration does not run again.
-                destDeviceState.writeToPrefs(context);
                 t.commit();
+                committed = true;
                 if (isOneGridMigration(srcDeviceState, destDeviceState)) {
                     statsLogManager.logger().log(LAUNCHER_ROW_SHIFT_ONE_GRID_MIGRATION);
                 }
@@ -176,6 +176,7 @@ public class GridSizeMigrationDBController {
                     destDeviceState.getNumHotseat(), targetSize, srcDeviceState, destDeviceState);
             dropTable(t.getDb(), TMP_TABLE);
             t.commit();
+            committed = true;
             if (isOneGridMigration(srcDeviceState, destDeviceState)) {
                 statsLogManager.logger().log(LAUNCHER_STANDARD_ONE_GRID_MIGRATION);
             }
@@ -186,12 +187,21 @@ public class GridSizeMigrationDBController {
             return false;
         } finally {
             Log.v(TAG, "Workspace migration completed in "
-                    + (System.currentTimeMillis() - migrationStartTime));
+                    + (System.currentTimeMillis() - migrationStartTime)
+                    + "ms (committed=" + committed + ")");
 
-            // Save current configuration, so that the migration does not run again.
-            destDeviceState.writeToPrefs(context);
-            // Notify if we've migrated successfully
-            modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState);
+            if (committed) {
+                // Save current configuration, so that the migration does not run again.
+                destDeviceState.writeToPrefs(context);
+                // Notify if we've migrated successfully
+                modelDelegate.gridMigrationComplete(srcDeviceState, destDeviceState);
+            } else if (!shouldMigrateToStrictlyTallerGrid) {
+                try {
+                    dropTable(target.getWritableDatabase(), TMP_TABLE);
+                } catch (Exception dropErr) {
+                    Log.w(TAG, "Failed to clean up temporary grid migration table", dropErr);
+                }
+            }
         }
     }
 

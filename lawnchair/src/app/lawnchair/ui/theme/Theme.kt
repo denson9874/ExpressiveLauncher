@@ -31,8 +31,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,20 +55,41 @@ import app.lawnchair.ui.preferences.components.ThemeChoice
 import app.lawnchair.wallpaper.WallpaperManagerCompat
 import com.android.launcher3.Utilities
 
+val LocalPureBlackEnabled = compositionLocalOf { false }
+
+@Composable
+private fun rememberPureBlackEnabled(): Boolean {
+    if (LocalInspectionMode.current) return false
+    val context = LocalContext.current
+    var enabled by remember(context) { mutableStateOf(PureBlackTheme.isEnabled(context)) }
+    DisposableEffect(context) {
+        val observer = PureBlackTheme.registerObserver(context) {
+            enabled = PureBlackTheme.isEnabled(context)
+        }
+        onDispose {
+            PureBlackTheme.unregisterObserver(context, observer)
+        }
+    }
+    return enabled
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LawnchairTheme(
     darkTheme: Boolean = isSelectedThemeDark,
     content: @Composable () -> Unit,
 ) {
+    val pureBlackEnabled = rememberPureBlackEnabled()
     val colorScheme = getColorScheme(darkTheme = darkTheme)
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-        shapes = Shapes,
-        motionScheme = MotionScheme.expressive(),
-    )
+    CompositionLocalProvider(LocalPureBlackEnabled provides pureBlackEnabled) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content,
+            shapes = Shapes,
+            motionScheme = MotionScheme.expressive(),
+        )
+    }
 }
 
 @Composable

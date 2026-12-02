@@ -197,7 +197,7 @@ public class TaskStackChangeListeners {
             if (!mRegistered && !mRegistrationDenied) {
                 // Register mTaskStackListener to IActivityManager only once if needed.
                 try {
-                    if (!LawnchairQuickstepCompat.ATLEAST_V) return;
+                    if (!LawnchairQuickstepCompat.ATLEAST_V || QuickStepContract.sRecentsDisabled) return;
                     ActivityTaskManager.getService().registerTaskStackListener(this);
                     mRegistered = true;
                 } catch (SecurityException e) {

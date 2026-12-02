@@ -64,8 +64,10 @@ import java.io.PrintWriter
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -87,7 +89,9 @@ constructor(
     private val coroutineScope =
         CoroutineScope(SupervisorJob() + dispatcherProvider.lightweightBackground)
 
+    private val queueLock = Any()
     private val commandQueue = ConcurrentLinkedDeque<CommandInfo>()
+    private var isProcessing = false
 
     /**
      * Index of the TaskView that should be focused when launching Overview. Persisted so that we do
@@ -119,26 +123,36 @@ constructor(
         displayId: Int = DEFAULT_DISPLAY,
         isLastOfBatch: Boolean = true,
     ): CommandInfo? {
-        if (commandQueue.size >= MAX_QUEUE_SIZE) {
-            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandQueueFull(type, commandQueue)
-            return null
-        }
+        val command: CommandInfo
+        val shouldStart: Boolean
+        val queueSize: Int
+        synchronized(queueLock) {
+            if (commandQueue.size >= MAX_QUEUE_SIZE) {
+                if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandQueueFull(type, commandQueue)
+                return null
+            }
 
-        val command =
-            CommandInfo(
-                type,
-                displayId = displayId,
-                createTime = elapsedRealtime(),
-                isLastOfBatch = isLastOfBatch,
-            )
-        commandQueue.add(command)
+            command =
+                CommandInfo(
+                    type,
+                    displayId = displayId,
+                    createTime = elapsedRealtime(),
+                    isLastOfBatch = isLastOfBatch,
+                )
+            commandQueue.add(command)
+            queueSize = commandQueue.size
+            shouldStart = !isProcessing
+            if (shouldStart) {
+                isProcessing = true
+            }
+        }
         if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandAdded(command)
 
-        if (commandQueue.size == 1) {
-            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandExecuted(command, commandQueue.size)
+        if (shouldStart) {
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandExecuted(command, queueSize)
             coroutineScope.launch(dispatcherProvider.main) { processNextCommand() }
         } else {
-            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandNotExecuted(command, commandQueue.size)
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandNotExecuted(command, queueSize)
         }
 
         return command
@@ -174,13 +188,21 @@ constructor(
 
     /** Clear pending or completed commands from the queue */
     fun clearPendingCommands() {
-        if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logClearPendingCommands(commandQueue)
-        commandQueue.removeAll { it.status != CommandStatus.PROCESSING }
+        synchronized(queueLock) {
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logClearPendingCommands(commandQueue)
+            commandQueue.removeAll { it.status != CommandStatus.PROCESSING }
+            if (commandQueue.isEmpty()) {
+                isProcessing = false
+            }
+        }
     }
 
     /** Cancels pending coroutines and clears queued commands when the service is destroyed. */
     fun destroy() {
-        commandQueue.clear()
+        synchronized(queueLock) {
+            commandQueue.clear()
+            isProcessing = false
+        }
         coroutineScope.cancel()
     }
 
@@ -191,23 +213,50 @@ constructor(
      */
     @UiThread
     private fun processNextCommand() {
-            val command: CommandInfo? = commandQueue.firstOrNull()
-            if (command == null) {
-                if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logNoPendingCommands()
-                return
-            }
-
-            command.status = CommandStatus.PROCESSING
-            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logExecutingCommand(command)
-
-            coroutineScope.launch(dispatcherProvider.main) {
-                    withTimeout(QUEUE_WAIT_DURATION_IN_MS) {
-                        executeCommandSuspended(command)
-                        ensureActive()
-                        onCommandFinished(command)
-                    }
+        val command: CommandInfo? = synchronized(queueLock) {
+            val next = commandQueue.firstOrNull()
+            if (next == null) {
+                isProcessing = false
+                null
+            } else {
+                isProcessing = true
+                next.status = CommandStatus.PROCESSING
+                next
             }
         }
+        if (command == null) {
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logNoPendingCommands()
+            return
+        }
+
+        if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logExecutingCommand(command)
+
+        coroutineScope.launch(dispatcherProvider.main) {
+            try {
+                withTimeout(QUEUE_WAIT_DURATION_IN_MS) {
+                    executeCommandSuspended(command)
+                    ensureActive()
+                    onCommandFinished(command)
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "Overview command timed out: $command", e)
+                if (commandQueue.firstOrNull() === command) {
+                    cancelCommand(command, e)
+                }
+            } catch (e: CancellationException) {
+                synchronized(queueLock) {
+                    commandQueue.remove(command)
+                    if (commandQueue.isEmpty()) {
+                        isProcessing = false
+                    }
+                }
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Overview command failed: $command", e)
+                cancelCommand(command, e)
+            }
+        }
+    }
 
     /**
      * Executes the task and returns true if next task can be executed. If false, then the next task
@@ -580,25 +629,33 @@ constructor(
 
     /** Called when the command finishes execution. */
     private fun onCommandFinished(command: CommandInfo) {
-        command.status = CommandStatus.COMPLETED
-        if (commandQueue.firstOrNull() !== command) {
-            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandFinishedButNotScheduled(
-                commandQueue.firstOrNull(),
-                command,
-            )
-            return
+        val shouldContinue = synchronized(queueLock) {
+            command.status = CommandStatus.COMPLETED
+            if (commandQueue.firstOrNull() !== command) {
+                if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandFinishedButNotScheduled(
+                    commandQueue.firstOrNull(),
+                    command,
+                )
+                return
+            }
+            commandQueue.remove(command)
+            true
         }
-
-        if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandFinishedSuccessfully(command)
-        commandQueue.remove(command)
-        processNextCommand()
+        if (shouldContinue) {
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandFinishedSuccessfully(command)
+            processNextCommand()
+        }
     }
 
     private fun cancelCommand(command: CommandInfo, throwable: Throwable?) {
-        command.status = CommandStatus.CANCELED
-        if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandCanceled(command, throwable)
-        commandQueue.remove(command)
-        processNextCommand()
+        val removed = synchronized(queueLock) {
+            command.status = CommandStatus.CANCELED
+            commandQueue.remove(command)
+        }
+        if (removed) {
+            if (Utilities.ATLEAST_S) OverviewCommandHelperProtoLogProxy.logCommandCanceled(command, throwable)
+            processNextCommand()
+        }
     }
 
     private fun updateRecentsViewFocus(command: CommandInfo) {

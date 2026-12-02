@@ -19,7 +19,9 @@ import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.About
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -325,7 +327,8 @@ internal object ExpressiveUpdateScheduler {
 
 class ExpressiveUpdateJobService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var runningJob: Job? = null
+    private val runningJobs = ConcurrentHashMap<Int, Job>()
+    private val stoppedJobs = ConcurrentHashMap<Int, AtomicBoolean>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val selection = ExpressiveUpdateChannelPreferences(this)
@@ -333,7 +336,12 @@ class ExpressiveUpdateJobService : JobService() {
         val selectionRevision = selection.selectionRevision()
         val installedChannel = installedExpressiveUpdateConfig()?.channel ?: return false
         if (!ExpressiveUpdateNotifications.canNotify(this)) return false
-        runningJob = scope.launch {
+        val jobId = params.jobId
+        val stopped = AtomicBoolean(false)
+        stoppedJobs[jobId] = stopped
+        runningJobs.remove(jobId)?.cancel()
+        lateinit var job: Job
+        job = scope.launch {
             var shouldRetry = false
             try {
                 val store = ExpressiveUpdateNotificationStore(this@ExpressiveUpdateJobService)
@@ -381,20 +389,31 @@ class ExpressiveUpdateJobService : JobService() {
             } catch (_: Exception) {
                 shouldRetry = true
             } finally {
-                jobFinished(params, shouldRetry)
+                runningJobs.remove(jobId, job)
+                stoppedJobs.remove(jobId, stopped)
+                if (!stopped.get()) {
+                    jobFinished(params, shouldRetry)
+                }
             }
         }
+        runningJobs[jobId] = job
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        runningJob?.cancel()
+        val jobId = params.jobId
+        stoppedJobs[jobId]?.set(true)
+        runningJobs.remove(jobId)?.cancel()
         return true
     }
 
     override fun onNetworkChanged(params: JobParameters) = Unit
 
     override fun onDestroy() {
+        stoppedJobs.values.forEach { it.set(true) }
+        stoppedJobs.clear()
+        runningJobs.values.forEach { it.cancel() }
+        runningJobs.clear()
         scope.cancel()
         super.onDestroy()
     }

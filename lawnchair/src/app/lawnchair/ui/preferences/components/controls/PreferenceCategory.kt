@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
@@ -49,6 +50,7 @@ import app.lawnchair.ui.preferences.components.SystemSettingsHandoffIcon
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.preferences.pro.ProBadge
 import app.lawnchair.ui.theme.LawnchairTheme
+import app.lawnchair.ui.theme.preferenceGroupColor
 import app.lawnchair.ui.util.preview.PreviewLawnchair
 import com.android.launcher3.R
 import com.android.launcher3.util.MSDLPlayerWrapper
@@ -98,6 +100,7 @@ fun PreferenceCategory(
                 Text(
                     text = label,
                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (showProBadge) {
                     Spacer(Modifier.width(8.dp))
@@ -105,10 +108,15 @@ fun PreferenceCategory(
                 }
             }
         },
-        modifier = modifier
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp) else Color.Transparent,
-            ),
+        modifier = modifier,
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.surfaceColorAtElevation(4.dp)
+            } else {
+                preferenceGroupColor()
+            },
+            disabledContainerColor = preferenceGroupColor(),
+        ),
         description = description?.let { { Text(text = description) } },
         startWidget = {
             Box(

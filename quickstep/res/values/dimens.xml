@@ -81,7 +81,7 @@
     <!--  The expanded icon size for the icon menu -->
     <dimen name="task_thumbnail_icon_menu_app_icon_expanded_size">32dp</dimen>
     <!--  The size of the icon menu's icon touch target  -->
-    <dimen name="task_thumbnail_icon_menu_drawable_touch_size">44dp</dimen>
+    <dimen name="task_thumbnail_icon_menu_drawable_touch_size">48dp</dimen>
     <!-- Vertical clearance between the floating app chip pill and the rounded task snapshot card. -->
     <dimen name="task_thumbnail_icon_menu_snapshot_gap">10dp</dimen>
     <dimen name="task_thumbnail_icon_menu_elevation">4dp</dimen>

@@ -39,6 +39,9 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -282,6 +285,105 @@ class Batch5StorageWidgetHardeningTest {
         assertThat(parsed.columns).isEqualTo(5)
         assertThat(parsed.dockCols).isEqualTo(4)
         assertThat(parsed.iconPackPackage).isEqualTo("com.example.iconpack")
+    }
+
+    @Test
+    fun backupXmlParsers_tolerateAndroidHarmonyUnsupportedXInclude_andStillRejectXxe() {
+        val prefsXml = File(context.cacheDir, "harmony_prefs.xml").apply {
+            writeText(
+                """
+                <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+                <map>
+                    <string name="workspace_size">5,6</string>
+                    <int name="hotseat_count" value="5" />
+                    <long name="last_sync" value="1234567890" />
+                    <float name="icon_scale" value="1.25" />
+                    <boolean name="dark_mode" value="true" />
+                    <set name="hidden_apps">
+                        <string>com.example.a</string>
+                        <string>com.example.b</string>
+                    </set>
+                </map>
+                """.trimIndent(),
+            )
+        }
+        val parsedPrefs = LawnchairBackup.parseSharedPrefsXml(prefsXml, HarmonyLikeDocumentBuilderFactory())
+        assertThat(parsedPrefs["workspace_size"]).isEqualTo("5,6")
+        assertThat(parsedPrefs["hotseat_count"]).isEqualTo(5)
+        assertThat(parsedPrefs["last_sync"]).isEqualTo(1234567890L)
+        assertThat(parsedPrefs["icon_scale"]).isEqualTo(1.25f)
+        assertThat(parsedPrefs["dark_mode"]).isEqualTo(true)
+        assertThat(parsedPrefs["hidden_apps"]).isEqualTo(setOf("com.example.a", "com.example.b"))
+
+        val xxePrefsXml = File(context.cacheDir, "harmony_prefs_xxe.xml").apply {
+            writeText(
+                """
+                <?xml version='1.0' encoding='utf-8'?>
+                <!DOCTYPE map [
+                  <!ENTITY xxe SYSTEM "file:///etc/passwd">
+                ]>
+                <map><string name="k">&xxe;</string></map>
+                """.trimIndent(),
+            )
+        }
+        assertThrows(SAXException::class.java) {
+            LawnchairBackup.parseSharedPrefsXml(xxePrefsXml, HarmonyLikeDocumentBuilderFactory())
+        }
+
+        val novaXml = File(context.cacheDir, "harmony_nova.xml").apply {
+            writeText(
+                """
+                <?xml version='1.0' encoding='utf-8'?>
+                <map>
+                    <string name="desktop_grid">5x4</string>
+                    <int name="dock_grid_cols" value="5" />
+                </map>
+                """.trimIndent(),
+            )
+        }
+        val novaParsed = NovaBackupConverter(context, Uri.EMPTY)
+            .parseNovaConfig(novaXml, HarmonyLikeDocumentBuilderFactory())
+        assertThat(novaParsed.rows).isEqualTo(5)
+        assertThat(novaParsed.columns).isEqualTo(4)
+        assertThat(novaParsed.dockCols).isEqualTo(5)
+    }
+
+    /**
+     * Mimics Android's Harmony DocumentBuilderFactoryImpl: rejects non-core features with
+     * ParserConfigurationException and throws UnsupportedOperationException on setXIncludeAware().
+     */
+    private class HarmonyLikeDocumentBuilderFactory : DocumentBuilderFactory() {
+        private val delegate = DocumentBuilderFactory.newInstance()
+
+        override fun newDocumentBuilder(): DocumentBuilder = delegate.newDocumentBuilder()
+
+        override fun setAttribute(name: String, value: Any?) {
+            throw IllegalArgumentException(name)
+        }
+
+        override fun getAttribute(name: String): Any {
+            throw IllegalArgumentException(name)
+        }
+
+        override fun setFeature(name: String, value: Boolean) {
+            when (name) {
+                "http://xml.org/sax/features/namespaces" -> isNamespaceAware = value
+                "http://xml.org/sax/features/validation" -> isValidating = value
+                else -> throw ParserConfigurationException(name)
+            }
+        }
+
+        override fun getFeature(name: String): Boolean = when (name) {
+            "http://xml.org/sax/features/namespaces" -> isNamespaceAware
+            "http://xml.org/sax/features/validation" -> isValidating
+            else -> throw ParserConfigurationException(name)
+        }
+
+        override fun setXIncludeAware(state: Boolean) {
+            throw UnsupportedOperationException(
+                """This parser does not support specification "Unknown" version "0.0"""",
+            )
+        }
     }
 
     @Test

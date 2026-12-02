@@ -125,12 +125,13 @@ object LauncherDbUtils {
         dropTable(toDb, toTable)
         LauncherSettings.Favorites.addTableToDb(toDb, userSerial, false, toTable)
         if (fromDb != toDb) {
-            toDb.run {
-                execSQL("ATTACH DATABASE '${fromDb.path}' AS from_db")
-                execSQL(
+            toDb.execSQL("ATTACH DATABASE '${fromDb.path}' AS from_db")
+            try {
+                toDb.execSQL(
                     "INSERT INTO $toTable SELECT ${LauncherSettings.Favorites.getColumns(userSerial)} FROM from_db.$fromTable"
                 )
-                execSQL("DETACH DATABASE 'from_db'")
+            } finally {
+                toDb.execSQL("DETACH DATABASE 'from_db'")
             }
         } else {
             toDb.run {
@@ -276,29 +277,77 @@ object LauncherDbUtils {
 
     // Compat users upgrade from Lawnchair 13, see https://github.com/LawnchairLauncher/lawnchair/issues/3881.
     private fun removeColumn(db: SQLiteDatabase, tableName: String, columnName: String) {
-        val columns = ArrayList<String>()
+        data class ColumnInfo(
+            val name: String,
+            val type: String,
+            val notNull: Boolean,
+            val defaultValue: String?,
+            val pk: Int,
+        )
 
-        // Get all column names from the table
+        val keptColumns = ArrayList<ColumnInfo>()
+        var foundColumn = false
+
         db.rawQuery("PRAGMA table_info($tableName)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            val typeIdx = c.getColumnIndex("type")
+            val notNullIdx = c.getColumnIndex("notnull")
+            val dfltIdx = c.getColumnIndex("dflt_value")
+            val pkIdx = c.getColumnIndex("pk")
             while (c.moveToNext()) {
-                val nameIndex = c.getColumnIndex("name")
-                val column = c.getString(nameIndex)
-                if (column != columnName) {
-                    columns.add(column)
+                val name = c.getString(nameIdx)
+                if (name == columnName) {
+                    foundColumn = true
+                    continue
                 }
+                keptColumns.add(
+                    ColumnInfo(
+                        name = name,
+                        type = if (typeIdx >= 0 && !c.isNull(typeIdx)) c.getString(typeIdx) else "",
+                        notNull = notNullIdx >= 0 && c.getInt(notNullIdx) != 0,
+                        defaultValue = if (dfltIdx >= 0 && !c.isNull(dfltIdx)) c.getString(dfltIdx) else null,
+                        pk = if (pkIdx >= 0) c.getInt(pkIdx) else 0,
+                    )
+                )
             }
         }
+        if (!foundColumn || keptColumns.isEmpty()) return
 
-        // Create a new table without the column
+        val pkColumns = keptColumns.filter { it.pk > 0 }.sortedBy { it.pk }
+        val singlePk = pkColumns.size == 1
+        val columnDefs = keptColumns.map { col ->
+            buildString {
+                append(col.name)
+                if (col.type.isNotEmpty()) {
+                    append(' ')
+                    append(col.type)
+                }
+                if (singlePk && col.pk > 0) {
+                    append(" PRIMARY KEY")
+                }
+                if (col.notNull) {
+                    append(" NOT NULL")
+                }
+                if (col.defaultValue != null) {
+                    append(" DEFAULT ")
+                    append(col.defaultValue)
+                }
+            }
+        }.toMutableList()
+        if (pkColumns.size > 1) {
+            columnDefs.add("PRIMARY KEY (${pkColumns.joinToString(",") { it.name }})")
+        }
+
         val newTable = "${tableName}_new"
-        val columnsSeparated = TextUtils.join(",", columns)
-        db.execSQL("CREATE TABLE $newTable AS SELECT $columnsSeparated FROM $tableName")
-
-        // Drop the old table
-        db.execSQL("DROP TABLE $tableName")
-
-        // Rename the new table to the old table's name
-        db.execSQL("ALTER TABLE $newTable RENAME TO $tableName")
+        val columnsSeparated = keptColumns.joinToString(",") { it.name }
+        SQLiteTransaction(db).use { t ->
+            db.execSQL("DROP TABLE IF EXISTS $newTable")
+            db.execSQL("CREATE TABLE $newTable (${columnDefs.joinToString(", ")})")
+            db.execSQL("INSERT INTO $newTable ($columnsSeparated) SELECT $columnsSeparated FROM $tableName")
+            db.execSQL("DROP TABLE $tableName")
+            db.execSQL("ALTER TABLE $newTable RENAME TO $tableName")
+            t.commit()
+        }
     }
 
     /** Utility class to simplify managing sqlite transactions */

@@ -17,9 +17,11 @@
 package app.lawnchair.ui.preferences.destinations
 
 import android.app.AppOpsManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -281,7 +283,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .height(24.dp)
                     .fillMaxWidth(0.8f)
                     .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
                         RoundedCornerShape(16.dp),
                     ),
             )
@@ -296,7 +298,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                             modifier = Modifier
                                 .size(20.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
                                     CircleShape,
                                 ),
                         )
@@ -311,7 +313,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .height(24.dp)
                     .fillMaxWidth(0.8f)
                     .background(
-                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
                         RoundedCornerShape(16.dp),
                     ),
             )
@@ -329,7 +331,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                                         modifier = Modifier
                                             .size(16.dp)
                                             .background(
-                                                MaterialTheme.colorScheme.surfaceVariant,
+                                                MaterialTheme.colorScheme.surfaceContainerHighest,
                                                 CircleShape,
                                             ),
                                     )
@@ -385,7 +387,11 @@ private fun DrawerSortOrderPreference(
                 showPermissionDialog = false
                 try {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                } catch (_: Exception) {}
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("AppDrawerPreferences", "No activity found for ACTION_USAGE_ACCESS_SETTINGS", e)
+                } catch (e: SecurityException) {
+                    Log.w("AppDrawerPreferences", "SecurityException opening usage access settings", e)
+                }
             },
         )
     }

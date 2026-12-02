@@ -24,6 +24,71 @@ import com.android.launcher3.R
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerColors
 
 /**
+ * Derives [WidgetPickerColors] directly from the active [MaterialTheme.colorScheme] so Monet
+ * dynamic palettes and ExpressiveOS Pure Black surface roles flow seamlessly into the Compose
+ * Widget Picker.
+ */
+@Composable
+fun expressiveWidgetPickerColors(): WidgetPickerColors {
+    val cs = MaterialTheme.colorScheme
+    return WidgetPickerColors(
+        // Bottom Sheet
+        sheetBackground = cs.surfaceContainerLow,
+        dragHandle = cs.outline,
+        sheetTitle = cs.onSurface,
+        sheetDescription = cs.onSurfaceVariant,
+
+        // Expand collapse list
+        expandCollapseIndicatorIcon = cs.onSurfaceVariant,
+        expandCollapseIndicatorBackground = cs.surfaceContainerHigh,
+        expandableListItemsBackground = cs.surfaceContainer,
+
+        // List header
+        selectedListHeaderBackground = cs.secondaryContainer,
+        unselectedListHeaderBackground = Color.Transparent,
+        featuredHeaderLeadingIconBackground = cs.primaryContainer,
+        featuredHeaderLeadingIcon = cs.onPrimaryContainer,
+        listHeaderTitle = cs.onSurface,
+        listHeaderSubTitle = cs.onSurfaceVariant,
+
+        // Error message
+        noWidgetsErrorText = cs.onSurfaceVariant,
+
+        // Widgets container
+        widgetsContainerBackground = cs.surfaceContainerHigh,
+
+        // App icon
+        placeholderAppIcon = cs.onSurfaceVariant.copy(alpha = 0.2f),
+
+        // Widget details
+        widgetLabel = cs.onSurface,
+        widgetSpanText = cs.onSurfaceVariant,
+        widgetDescription = cs.onSurfaceVariant,
+        addButtonContent = cs.onPrimary,
+        addButtonBackground = cs.primary,
+
+        // Widget preview
+        widgetPlaceholderBackground = cs.surfaceContainerHighest,
+        widgetPlaceholderContent = cs.onSurfaceVariant,
+
+        // Floating Toolbar
+        toolbarBackground = cs.surfaceContainerHigh,
+        toolbarTabSelectedBackground = cs.secondaryContainer,
+        toolbarTabUnSelectedBackground = Color.Transparent,
+        toolbarTabContent = cs.onSecondaryContainer,
+
+        // Search bar
+        searchBarBackground = cs.surfaceContainerHighest,
+        searchBarPlaceholderText = cs.onSurfaceVariant,
+        searchBarText = cs.onSurface,
+        searchBarSearchIcon = cs.onSurfaceVariant,
+        searchBarClearButtonIcon = cs.onSurfaceVariant,
+        searchBarBackButtonIcon = cs.onSurfaceVariant,
+        searchBarCursor = cs.primary,
+    )
+}
+
+/**
  * An adapter that maps the resource tokens for widget picker dark colors to the
  * [WidgetPickerColors] accepted by the widget picker module.
  */

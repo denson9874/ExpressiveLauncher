@@ -72,10 +72,15 @@ class GlanceMessagesProvider(context: Context) :
         .distinctUntilChanged()
         .map { listOf(glanceMessageTarget(context.getString(it.textResId))) }
 
+    internal fun isCakeyEnableOnceComplete(): Boolean = context
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_CAKEY_ENABLED_ONCE, false)
+
     /** Cakey Edition turns daily messages on once. Laura can still switch them off afterwards. */
     suspend fun enableOnceForCakey() {
-        ProManager.INSTANCE.get(context).isCakey.first { it }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CAKEY_ENABLED_ONCE, false)) return
+        ProManager.INSTANCE.get(context).isCakey.first { it }
         if (prefs.getBoolean(KEY_CAKEY_ENABLED_ONCE, false)) return
         enabledPref.set(true)
         prefs.edit { putBoolean(KEY_CAKEY_ENABLED_ONCE, true) }

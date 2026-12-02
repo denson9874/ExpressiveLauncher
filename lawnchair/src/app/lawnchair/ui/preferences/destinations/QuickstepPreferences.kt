@@ -16,6 +16,7 @@ import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.observeAsState
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.QuickActionsPreferences
 import app.lawnchair.ui.preferences.components.RecentsQuickAction
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
@@ -74,6 +75,7 @@ fun QuickstepPreferences(
 
     PreferenceLayout(
         label = stringResource(id = R.string.quickstep_label),
+        backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {
         if (!LawnchairApp.isRecentsEnabled) QuickSwitchIgnoredWarning()
@@ -151,6 +153,8 @@ private fun QuickSwitchIgnoredWarning(
             colors = ListItemDefaults.segmentedColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
             ),
+            iconTint = MaterialTheme.colorScheme.onErrorContainer,
+            textColor = MaterialTheme.colorScheme.onErrorContainer,
         )
     }
 }

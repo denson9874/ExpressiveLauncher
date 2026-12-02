@@ -3,7 +3,6 @@
 # Optimization options.
 -allowaccessmodification
 -dontusemixedcaseclassnames
--allowaccessmodification
 -keepattributes InnerClasses, *Annotation*, Signature, SourceFile, LineNumberTable
 
 # Remove some Kotlin overhead

@@ -2,6 +2,7 @@ package app.lawnchair
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.UserManager
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -14,15 +15,20 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 
 @LauncherAppSingleton
 class DeviceProfileOverrides @Inject constructor(
     @ApplicationContext private val context: Context,
+    tracker: DaggerSingletonTracker,
 ) : SafeCloseable {
-    private val prefs = PreferenceManager.getInstance(context)
-    private val preferenceManager2 = PreferenceManager2.getInstance(context)
+    init {
+        tracker.addCloseable(this)
+    }
+    private val prefs by lazy { PreferenceManager.getInstance(context) }
+    private val preferenceManager2 by lazy { PreferenceManager2.getInstance(context) }
     private val hasHinge = context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
 
     private val predefinedGrids = InvariantDeviceProfile.parseAllGridOptions(context)
@@ -265,5 +271,36 @@ class DeviceProfileOverrides @Inject constructor(
 
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getDPO)
+
+        @JvmStatic
+        fun isUserUnlocked(context: Context): Boolean {
+            val userManager = context.getSystemService(UserManager::class.java)
+            return userManager == null || userManager.isUserUnlocked
+        }
+
+        @JvmStatic
+        fun defaultGridInfo(defaultGrid: InvariantDeviceProfile.GridOption): DBGridInfo = DBGridInfo(
+            numHotseatColumns = defaultGrid.numHotseatIcons,
+            numRows = defaultGrid.numRows,
+            numColumns = defaultGrid.numColumns,
+        )
+
+        @JvmStatic
+        fun defaultOptions(defaultGrid: InvariantDeviceProfile.GridOption): Options = Options(
+            numAllAppsColumns = defaultGrid.numAllAppsColumns,
+            numFolderRows = defaultGrid.numFolderRows.firstOrNull() ?: 3,
+            numFolderColumns = defaultGrid.numFolderColumns.firstOrNull() ?: 3,
+            iconSizeFactor = 1f,
+            allAppsIconSizeFactor = 1f,
+            allAppsIconTextSizeFactor = 1f,
+            enableTaskbarOnPhone = false,
+        )
+
+        @JvmStatic
+        fun defaultTextFactors(): TextFactors = TextFactors(
+            iconTextSizeFactor = 1f,
+            allAppsIconTextSizeFactor = 1f,
+            iconFolderTextSizeFactor = 1f,
+        )
     }
 }

@@ -1,16 +1,20 @@
 package app.lawnchair.data.category
 
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import androidx.core.content.ContextCompat
+import androidx.appcompat.content.res.AppCompatResources
+import app.lawnchair.theme.color.tokens.ColorStateListTokens
+import app.lawnchair.theme.drawable.DrawableTokens
 import com.android.launcher3.R
 import com.android.launcher3.allapps.FloatingHeaderRow
 import com.android.launcher3.allapps.FloatingHeaderView
+import kotlin.math.roundToInt
 
 /**
  * Scrollable chip bar for filtering All Apps by smart categories.
@@ -26,7 +30,7 @@ class AllAppsCategoryTabs @JvmOverloads constructor(
     private val container = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     }
 
     fun interface OnCategorySelectedListener {
@@ -42,19 +46,38 @@ class AllAppsCategoryTabs @JvmOverloads constructor(
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         clipToPadding = false
+        val density = context.resources.displayMetrics.density
+        val minTouchPx = (density * 48f).roundToInt()
+        minimumHeight = minTouchPx
         addView(container)
 
-        val marginPx = (context.resources.displayMetrics.density * 4).toInt()
-        val paddingHorizontal = (context.resources.displayMetrics.density * 16).toInt()
-        val paddingVertical = (context.resources.displayMetrics.density * 8).toInt()
+        val marginPx = (density * 4f).roundToInt()
+        val paddingHorizontal = (density * 16f).roundToInt()
+        val paddingVertical = (density * 8f).roundToInt()
+        val verticalInset = (density * 4f).roundToInt()
+        val tabTextColors = runCatching {
+            ColorStateListTokens.AllAppsTabText.resolve(context)
+        }.getOrElse {
+            AppCompatResources.getColorStateList(context, R.color.all_apps_tab_text)
+        }
 
         AppCategory.values().forEach { category ->
             val button = Button(context).apply {
                 text = context.getString(category.labelRes)
                 setTextAppearance(R.style.AllAppsPersonalWorkTabStyle)
-                background = ContextCompat.getDrawable(context, R.drawable.all_apps_tabs_background)
-                setTextColor(ContextCompat.getColorStateList(context, R.color.all_apps_tab_text))
+                val pillDrawable = runCatching {
+                    DrawableTokens.AllAppsTabsBackground.resolve(context)
+                }.getOrElse {
+                    AppCompatResources.getDrawable(context, R.drawable.all_apps_tabs_background)
+                }
+                background = InsetDrawable(pillDrawable, 0, verticalInset, 0, verticalInset)
+                if (tabTextColors != null) {
+                    setTextColor(tabTextColors)
+                }
                 setPadding(paddingHorizontal, paddingVertical, paddingHorizontal, paddingVertical)
+                minHeight = minTouchPx
+                minimumHeight = minTouchPx
+                gravity = Gravity.CENTER
                 isSelected = category == AppCategory.ALL
                 isAllCaps = false
                 textSize = 13f
@@ -91,10 +114,13 @@ class AllAppsCategoryTabs @JvmOverloads constructor(
 
     // FloatingHeaderView adds up every row's expected height to place the app list, visible or
     // not, so a hidden row must report none: with Smart Categories off, the list started one
-    // tab row lower, below an empty band.
+    // tab row lower, below an empty band. Include vertical margins so the top app row never
+    // overlaps the category chips.
     override fun getExpectedHeight(): Int {
         if (visibility == View.GONE) return 0
-        return context.resources.getDimensionPixelSize(R.dimen.all_apps_header_pill_height)
+        val minRowHeight = context.resources.getDimensionPixelSize(R.dimen.all_apps_header_pill_height)
+        val verticalMargins = (layoutParams as? MarginLayoutParams)?.let { it.topMargin + it.bottomMargin } ?: 0
+        return maxOf(minRowHeight, measuredHeight) + verticalMargins
     }
 
     override fun shouldDraw(): Boolean = visibility != View.GONE

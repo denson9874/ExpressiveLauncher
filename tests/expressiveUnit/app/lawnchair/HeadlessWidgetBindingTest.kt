@@ -2,22 +2,31 @@ package app.lawnchair
 
 import android.app.Application
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import androidx.test.core.app.ApplicationProvider
 import com.android.launcher3.LauncherPrefs
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -46,6 +55,9 @@ class HeadlessWidgetBindingTest {
         allocatedIds.clear()
         boundWidgets.clear()
         allowBinding = false
+        createViewCount = 0
+        startListeningCount = 0
+        stopListeningCount = 0
         LauncherPrefs.getDevicePrefs(context).edit().clear().commit()
         info = AppWidgetProviderInfo().apply {
             provider = ComponentName("com.google.android.googlequicksearchbox", "WeatherWidget")
@@ -201,6 +213,38 @@ class HeadlessWidgetBindingTest {
         assertThat(manager.getWidget(newInfo, PREF_KEY)).isSameInstanceAs(second)
     }
 
+    @Test(timeout = 30_000)
+    fun resubscribingToWidgetUpdates_reusesCachedHostViewAcrossStopAndStartListening() = runBlocking {
+        allowBinding = true
+        val widget = manager.getWidget(info, PREF_KEY)
+        assertThat(widget.isBound).isTrue()
+
+        val firstDeferred = async(Dispatchers.Unconfined) {
+            withTimeout(5_000) { widget.updates.first() }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val firstView = firstDeferred.await()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(createViewCount).isEqualTo(1)
+        assertThat(startListeningCount).isEqualTo(1)
+        assertThat(stopListeningCount).isEqualTo(1)
+        assertThat(manager.isListeningForTesting()).isFalse()
+
+        val secondDeferred = async(Dispatchers.Unconfined) {
+            withTimeout(5_000) { widget.updates.first() }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val secondView = secondDeferred.await()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(secondView).isSameInstanceAs(firstView)
+        assertThat(createViewCount).isEqualTo(1)
+        assertThat(startListeningCount).isEqualTo(2)
+        assertThat(stopListeningCount).isEqualTo(2)
+        assertThat(manager.isListeningForTesting()).isFalse()
+    }
+
     @Implements(AppWidgetHost::class)
     class RecordingWidgetHost : ShadowAppWidgetHost() {
         @Implementation
@@ -213,6 +257,28 @@ class HeadlessWidgetBindingTest {
         fun deleteAppWidgetId(appWidgetId: Int) {
             deletedIds += appWidgetId
             boundWidgets.remove(appWidgetId)
+        }
+
+        @Implementation
+        override fun createView(
+            context: Context,
+            appWidgetId: Int,
+            appWidget: AppWidgetProviderInfo?,
+        ): AppWidgetHostView {
+            createViewCount++
+            return super.createView(context, appWidgetId, appWidget)
+        }
+
+        @Implementation
+        override fun startListening() {
+            startListeningCount++
+            super.startListening()
+        }
+
+        @Implementation
+        override fun stopListening() {
+            stopListeningCount++
+            super.stopListening()
         }
     }
 
@@ -239,6 +305,9 @@ class HeadlessWidgetBindingTest {
         private const val PREF_KEY = "smartspaceWidgetId"
         private var nextId = 10
         private var allowBinding = false
+        private var createViewCount = 0
+        private var startListeningCount = 0
+        private var stopListeningCount = 0
         private val allocatedIds = mutableListOf<Int>()
         private val deletedIds = mutableListOf<Int>()
         private val boundWidgets = mutableMapOf<Int, AppWidgetProviderInfo>()

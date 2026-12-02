@@ -27,9 +27,11 @@ import android.os.RemoteException;
 import android.util.Log;
 import android.util.Pair;
 import android.view.View;
+import android.view.ViewParent;
 import android.widget.RemoteViews;
 import android.window.SplashScreen;
 
+import com.android.launcher3.QuickstepTransitionManager;
 import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.util.ActivityOptionsWrapper;
@@ -76,14 +78,17 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
         }
         Pair<Intent, ActivityOptions> options = remoteResponse.getLaunchOptions(view);
 
-        ActivityOptionsWrapper activityOptions = null;
-        try {
-            activityOptions = mLauncher.getAppTransitionManager()
-                    .getActivityLaunchOptions(hostView, (ItemInfo) hostView.getTag());
-        } catch (NullPointerException e) {
-            Log.e("pE(C7evQZDJ)", "Failed to get activity launch options");
+        QuickstepTransitionManager transitionManager = mLauncher.getAppTransitionManager();
+        if (transitionManager == null || !LawnchairApp.isRecentsEnabled()) {
+            if (pendingIntent.isActivity()) {
+                logAppLaunch(hostView.getTag());
+            }
+            return RemoteViews.startPendingIntent(hostView, pendingIntent, options);
         }
-        if (!pendingIntent.isActivity()) {
+
+        ActivityOptionsWrapper activityOptions =
+                transitionManager.getActivityLaunchOptions(hostView, (ItemInfo) hostView.getTag());
+        if (activityOptions != null && !pendingIntent.isActivity()) {
             // In the event this pending intent eventually launches an activity, i.e. a trampoline,
             // use the Quickstep transition animation.
             try {
@@ -98,35 +103,27 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
                             pendingIntent.getCreatorPackage(),
                             activityOptions.options.getRemoteAnimationAdapter());
                 }
-            } catch (NullPointerException | RemoteException | LinkageError e) {
-                // pE-TODO(C7evQZDJ): Remove NullPointerException after fixing
+            } catch (NullPointerException | RemoteException | SecurityException | LinkageError e) {
                 // LinkageError: Android 17 changed getLaunchCookie() and this call's signature, so
                 // the trampoline launch keeps the default animation there.
-                // Do nothing.
+                // SecurityException: fallback safely when remote transition privilege is absent.
             }
         }
-        try {
-            activityOptions.options.setPendingIntentLaunchFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activityOptions.options.setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_ICON);
-            activityOptions.options.setPendingIntentBackgroundActivityStartMode(
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-        } catch (Throwable t) {
-            // ignore
-        }
-        // pE-TODO(C7evQZDJ): Remove activityOptions null check
         if (activityOptions != null) {
+            try {
+                activityOptions.options.setPendingIntentLaunchFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                activityOptions.options.setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_ICON);
+                activityOptions.options.setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            } catch (Throwable t) {
+                // ignore
+            }
             options = Pair.create(options.first, activityOptions.options);
         }
         if (pendingIntent.isActivity()) {
             logAppLaunch(hostView.getTag());
         }
-        if (activityOptions != null) {
-            return RemoteViews.startPendingIntent(hostView, pendingIntent, options);
-        } else {
-            Log.d("pE(C7evQZDJ)", "activityOptions is null!");
-            return RemoteViews.startPendingIntent(hostView, pendingIntent,
-                remoteResponse.getLaunchOptions(view));
-        }
+        return RemoteViews.startPendingIntent(hostView, pendingIntent, options);
     }
 
     /**
@@ -144,7 +141,8 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
     private LauncherAppWidgetHostView findHostViewAncestor(View v) {
         while (v != null) {
             if (v instanceof LauncherAppWidgetHostView) return (LauncherAppWidgetHostView) v;
-            v = (View) v.getParent();
+            ViewParent parent = v.getParent();
+            v = (parent instanceof View) ? (View) parent : null;
         }
         return null;
     }

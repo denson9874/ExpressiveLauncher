@@ -31,7 +31,8 @@
     <LinearLayout
         android:id="@+id/folder_footer"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/folder_footer_height_default"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/folder_footer_height_default"
         android:clipChildren="false"
         android:orientation="horizontal"
         android:paddingLeft="@dimen/folder_footer_horiz_padding"

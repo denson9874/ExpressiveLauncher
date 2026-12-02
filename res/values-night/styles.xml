@@ -27,6 +27,11 @@
     </style>
 
     <style name="DynamicColorsBaseLauncherTheme" parent="@style/BaseLauncherTheme">
+        <!-- Opt out of Android 16/17 Expanded Dark Theme (FORCE_INVERT_COLOR_DARK)
+             because EL3 natively renders dark/light themes; leaving isLightTheme=true
+             from Theme.Material.Light causes HWUI to invert dark nodes into light mode. -->
+        <item name="android:isLightTheme">false</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <style name="WidgetPickerActivityTheme" parent="@android:style/Theme.DeviceDefault.DayNight">

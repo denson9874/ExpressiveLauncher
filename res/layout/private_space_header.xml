@@ -61,7 +61,7 @@
                 android:layout_marginBottom="@dimen/ps_lock_icon_margin_bottom"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_pr_lock"
-                app:tint="@color/materialColorPrimaryFixedDim"
+                app:tint="@color/materialColorOnPrimaryFixed"
                 android:scaleType="center"/>
             <TextView
                 android:id="@+id/lock_text"
@@ -101,6 +101,7 @@
         android:layout_marginStart="@dimen/ps_header_layout_margin"
         android:text="@string/ps_container_title"
         android:maxLines="1"
+        android:ellipsize="end"
         android:theme="@style/PrivateSpaceHeaderTextStyle"
         android:importantForAccessibility="no"/>
 

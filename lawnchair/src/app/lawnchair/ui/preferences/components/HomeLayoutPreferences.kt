@@ -173,7 +173,7 @@ fun PreviewLayout(
                         .height(24.dp)
                         .fillMaxWidth(0.8f)
                         .background(
-                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
                             RoundedCornerShape(16.dp),
                         ),
                 )
@@ -190,7 +190,7 @@ fun PreviewLayout(
                             modifier = Modifier
                                 .size(20.dp)
                                 .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
                                     CircleShape,
                                 ),
                         )

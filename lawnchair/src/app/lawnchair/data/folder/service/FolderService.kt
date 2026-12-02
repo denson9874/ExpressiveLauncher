@@ -11,6 +11,7 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -20,9 +21,17 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 
 @LauncherAppSingleton
-class FolderService @Inject constructor(
-    @ApplicationContext private val context: Context,
+class FolderService(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val folderDao = AppDatabase.INSTANCE.get(context).folderDao()
     private val prefs = PreferenceManager.getInstance(context)

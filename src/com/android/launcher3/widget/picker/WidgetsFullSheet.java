@@ -222,7 +222,17 @@ public class WidgetsFullSheet extends BaseWidgetSheet
                 mContent);
 
         View collapseHandle = findViewById(R.id.collapse_handle);
-        collapseHandle.setBackgroundColor(ColorTokens.TextColorSecondary.resolveColor(getContext()));
+        android.graphics.drawable.Drawable handleBg = collapseHandle.getBackground();
+        if (handleBg != null) {
+            android.graphics.drawable.Drawable mutated = handleBg.mutate();
+            androidx.core.graphics.drawable.DrawableCompat.setTint(
+                    mutated,
+                    ColorTokens.TextColorSecondary.resolveColor(getContext()));
+            collapseHandle.setBackground(mutated);
+        } else {
+            collapseHandle.setBackgroundColor(
+                    ColorTokens.TextColorSecondary.resolveColor(getContext()));
+        }
 
         mContent.setOutlineProvider(mViewOutlineProvider);
         mContent.setClipToOutline(true);
@@ -266,19 +276,23 @@ public class WidgetsFullSheet extends BaseWidgetSheet
         pillMask.setCornerRadius(1000f * dp);
         pillMask.setColor(android.graphics.Color.WHITE);
         int rippleColor = Themes.getAttrColor(context, android.R.attr.colorControlHighlight);
-        create.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(rippleColor), pillBg, pillMask));
+        int verticalInset = Math.round(6 * dp);
+        android.graphics.drawable.RippleDrawable ripple =
+                new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(rippleColor), pillBg, pillMask);
+        create.setBackground(new android.graphics.drawable.InsetDrawable(
+                ripple, 0, verticalInset, 0, verticalInset));
         int horizontalPad = Math.round(16 * dp);
-        int verticalPad = Math.round(8 * dp);
-        create.setMinHeight(Math.round(36 * dp));
-        create.setMinimumHeight(Math.round(36 * dp));
+        int verticalPad = Math.round(12 * dp);
+        create.setMinHeight(Math.round(48 * dp));
+        create.setMinimumHeight(Math.round(48 * dp));
         create.setPaddingRelative(horizontalPad, verticalPad, horizontalPad, verticalPad);
         create.setElevation(dp * 2);
         RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         lp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         lp.addRule(RelativeLayout.ALIGN_PARENT_END);
-        lp.topMargin = Math.round(18 * dp);
+        lp.topMargin = Math.round(12 * dp);
         lp.setMarginEnd(Math.round(16 * dp));
         create.setOnClickListener(v -> {
             com.android.launcher3.util.MSDLPlayerWrapper.INSTANCE.get(context)

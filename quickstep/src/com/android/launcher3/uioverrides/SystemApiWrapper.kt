@@ -290,24 +290,46 @@ open class SystemApiWrapper @Inject constructor(@ApplicationContext context: Con
     override fun captureSnapshot(host: SurfaceControlViewHost, width: Int, height: Int): Bitmap {
         if (Utilities.ATLEAST_CINNAMON_BUN) {
             // The caller catches Exception, so a failed capture must not surface as an Error.
-            return checkNotNull(
-                    CinnamonBunCompat.captureLayers(
-                        host.surfacePackage!!.surfaceControl,
-                        Rect(0, 0, width, height),
-                    )
-                ) {
-                    "Layer capture failed"
+            val hardwareBitmap = checkNotNull(
+                CinnamonBunCompat.captureLayers(
+                    host.surfacePackage!!.surfaceControl,
+                    Rect(0, 0, width, height),
+                ),
+            ) {
+                "Layer capture failed"
+            }
+            return try {
+                hardwareBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            } finally {
+                if (!hardwareBitmap.isRecycled) {
+                    hardwareBitmap.recycle()
                 }
-                .copy(Bitmap.Config.ARGB_8888, true)
+            }
         }
-        return ScreenCapture.captureLayers(
+        val screenshotBuffer = checkNotNull(
+            ScreenCapture.captureLayers(
                 ScreenCapture.LayerCaptureArgs.Builder(host.surfacePackage!!.surfaceControl)
                     .setSourceCrop(Rect(0, 0, width, height))
                     .setAllowProtected(true)
                     .setHintForSeamlessTransition(true)
-                    .build()
-            )
-            .asBitmap()
-            .copy(Bitmap.Config.ARGB_8888, true)
+                    .build(),
+            ),
+        ) {
+            "Layer capture failed"
+        }
+        return try {
+            val hardwareBitmap = checkNotNull(screenshotBuffer.asBitmap()) {
+                "Layer capture bitmap failed"
+            }
+            try {
+                hardwareBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            } finally {
+                if (!hardwareBitmap.isRecycled) {
+                    hardwareBitmap.recycle()
+                }
+            }
+        } finally {
+            screenshotBuffer.hardwareBuffer?.close()
+        }
     }
 }

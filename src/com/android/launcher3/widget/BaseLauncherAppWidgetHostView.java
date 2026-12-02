@@ -139,7 +139,8 @@ public abstract class BaseLauncherAppWidgetHostView extends NavigableAppWidgetHo
         }
         View background = RoundedCornerEnforcement.findBackground(this);
         if (background == null
-                || RoundedCornerEnforcement.hasAppWidgetOptedOut(background)) {
+                || (RoundedCornerEnforcement.hasAppWidgetOptedOut(background)
+                        && !RoundedCornerEnforcement.hasCustomCornerRadius())) {
             resetRoundedCorners();
             return;
         }

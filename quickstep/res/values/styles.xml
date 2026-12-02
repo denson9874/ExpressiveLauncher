@@ -238,7 +238,7 @@
     </style>
 
     <style name="OverviewActionButton" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
-        <item name="android:maxHeight">@dimen/overview_actions_height</item>
+        <item name="android:minHeight">@dimen/overview_actions_height</item>
         <item name="android:paddingVertical">4dp</item>
         <item name="android:paddingHorizontal">@dimen/overview_actions_button_horizontal_padding
         </item>

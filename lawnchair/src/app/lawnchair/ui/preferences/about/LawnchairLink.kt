@@ -16,7 +16,9 @@
 
 package app.lawnchair.ui.preferences.about
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -65,12 +67,20 @@ fun LawnchairLink(
                 val intent = Intent(Intent.ACTION_VIEW, webpage)
                 try {
                     context.startActivity(intent)
-                } catch (_: Exception) {
+                } catch (e: ActivityNotFoundException) {
                     if (url.startsWith("obtainium://")) {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, AboutDestinations.OBTAINIUM_WEB_URL.toUri()))
-                        } catch (_: Exception) {}
+                        } catch (fallbackErr: ActivityNotFoundException) {
+                            Log.w("LawnchairLink", "No activity found to open Obtainium web URL", fallbackErr)
+                        } catch (fallbackErr: SecurityException) {
+                            Log.w("LawnchairLink", "SecurityException opening Obtainium web URL", fallbackErr)
+                        }
+                    } else {
+                        Log.w("LawnchairLink", "No activity found to open URL: $url", e)
                     }
+                } catch (e: SecurityException) {
+                    Log.w("LawnchairLink", "SecurityException opening URL: $url", e)
                 }
             },
     ) {
@@ -107,12 +117,20 @@ fun HorizontalLawnchairLink(
             val intent = Intent(Intent.ACTION_VIEW, webpage)
             try {
                 context.startActivity(intent)
-            } catch (_: Exception) {
+            } catch (e: ActivityNotFoundException) {
                 if (url.startsWith("obtainium://")) {
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, AboutDestinations.OBTAINIUM_WEB_URL.toUri()))
-                    } catch (_: Exception) {}
+                    } catch (fallbackErr: ActivityNotFoundException) {
+                        Log.w("LawnchairLink", "No activity found to open Obtainium web URL", fallbackErr)
+                    } catch (fallbackErr: SecurityException) {
+                        Log.w("LawnchairLink", "SecurityException opening Obtainium web URL", fallbackErr)
+                    }
+                } else {
+                    Log.w("LawnchairLink", "No activity found to open URL: $url", e)
                 }
+            } catch (e: SecurityException) {
+                Log.w("LawnchairLink", "SecurityException opening URL: $url", e)
             }
         },
         title = {

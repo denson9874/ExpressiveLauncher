@@ -8,6 +8,7 @@ import android.app.search.SearchUiManager
 import android.content.Context
 import android.os.Bundle
 import android.os.Handler
+import android.util.Log
 import androidx.core.os.bundleOf
 import app.lawnchair.compat.LawnchairQuickstepCompat
 import app.lawnchair.preferences.PreferenceChangeListener
@@ -156,7 +157,8 @@ class LawnchairASISearchAlgorithm(context: Context) :
             Executors.MAIN_EXECUTOR.execute { prefs.deviceSearch.set(isCompatible) }
             try {
                 session.destroy()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w("LawnchairASISearch", "Failed to destroy compatibility SearchSession", e)
             }
         }
     }

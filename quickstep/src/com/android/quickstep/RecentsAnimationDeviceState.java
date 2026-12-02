@@ -223,7 +223,7 @@ public class RecentsAnimationDeviceState implements DisplayInfoChangeListener, E
                 mPipIsActive = false;
             }
         };
-        if (Utilities.ATLEAST_Q) {
+        if (Utilities.ATLEAST_Q && LawnchairApp.isRecentsEnabled()) {
             TaskStackChangeListeners.getInstance().registerTaskStackListener(mPipListener);
             lifeCycle.addCloseable(() ->
                     TaskStackChangeListeners.getInstance().unregisterTaskStackListener(mPipListener));

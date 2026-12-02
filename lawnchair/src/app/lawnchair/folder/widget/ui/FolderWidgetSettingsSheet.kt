@@ -155,6 +155,10 @@ fun FolderWidgetSettingsSheet(
                 text = stringResource(R.string.folder_widget_customize),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
@@ -488,7 +492,12 @@ private fun StyleSliderRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = label)
+                Text(
+                    text = label,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
                 Text(
                     text = valueText,
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),

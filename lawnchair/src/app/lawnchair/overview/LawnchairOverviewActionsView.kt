@@ -3,6 +3,9 @@ package app.lawnchair.overview
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -10,16 +13,20 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Space
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.dynamicanimation.animation.DynamicAnimation
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.theme.color.tokens.ColorTokens
 import app.lawnchair.util.isOnePlusStock
 import com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY
 import com.android.launcher3.R
 import com.android.launcher3.anim.SpringAnimationBuilder
 import com.android.launcher3.util.MSDLPlayerWrapper
+import com.android.launcher3.util.Themes
 import com.android.quickstep.views.OverviewActionsView
+import com.android.systemui.shared.system.BlurUtils
 import com.android.wm.shell.shared.TypefaceUtils
 import com.android.wm.shell.shared.TypefaceUtils.FontFamily
 import com.google.android.msdl.data.model.MSDLToken
@@ -38,6 +45,8 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
     private lateinit var lensAction: Button
     private lateinit var clearAllAction: Button
     private lateinit var lockedAction: Button
+    private var splitAction: Button? = null
+    private var splitSpace: View? = null
     private lateinit var labels: Map<Button, CharSequence>
     private var labelledMinWidth = 0
     private var labelledMinimumWidth = 0
@@ -55,7 +64,9 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
         lensAction = ViewCompat.requireViewById(this, R.id.action_lens)
         screenshotAction = ViewCompat.requireViewById(this, R.id.action_screenshot)
         lockedAction = ViewCompat.requireViewById(this, R.id.action_locked)
-        labels = listOf(screenshotAction, shareAction, lensAction, lockedAction, clearAllAction)
+        splitAction = findViewById(R.id.action_split)
+        splitSpace = findViewById(R.id.action_split_space)
+        labels = listOfNotNull(screenshotAction, shareAction, splitAction, lensAction, lockedAction, clearAllAction)
             .associateWith { it.text }
         labelledMinWidth = screenshotAction.minWidth
         labelledMinimumWidth = screenshotAction.minimumWidth
@@ -67,11 +78,12 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
             lensAction,
             lockedAction,
             clearAllAction,
-            findViewById<Button>(R.id.action_split),
+            splitAction,
             findViewById<Button>(R.id.action_save_app_pair),
         )
         pillButtons.forEach { button ->
             TypefaceUtils.setTypeface(button, FontFamily.GSF_LABEL_LARGE)
+            applyThemedPillBackground(button)
             attachExpressivePillPressFeedback(button)
         }
 
@@ -94,8 +106,25 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
         updateVisibilities()
     }
 
+    private fun applyThemedPillBackground(button: Button) {
+        val baseColor = ColorTokens.SurfaceContainerHigh.resolveColor(context)
+        val fillColor = if (BlurUtils.supportsBlursOnWindows()) {
+            ColorUtils.setAlphaComponent(baseColor, (0.84f * 255f).toInt())
+        } else {
+            baseColor
+        }
+        val radius = resources.getDimension(R.dimen.overview_actions_button_radius)
+        val contentDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(fillColor)
+        }
+        val rippleColor = Themes.getAttrColor(context, android.R.attr.colorControlHighlight)
+        button.background = RippleDrawable(ColorStateList.valueOf(rippleColor), contentDrawable, null)
+    }
+
     private fun updateVisibilities() {
-        val order = prefs.recentActionOrder.get().split(",").map { it.toInt() }
+        val order = prefs.recentActionOrder.get().split(",").mapNotNull { it.trim().toIntOrNull() }
 
         val buttonMap = mutableMapOf<Int, View>()
         if (prefs.recentsActionScreenshot.get() && !isOnePlusStock) {
@@ -121,6 +150,16 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
         buttonsInOrder.forEach { view ->
             view.isVisible = true
             container.addView(view)
+            container.addView(createSpace())
+        }
+        // Preserve AOSP split button & its spacer so OverviewActionsView can toggle split visibility.
+        splitSpace?.let { space ->
+            (space.parent as? LinearLayout)?.removeView(space)
+            container.addView(space)
+        }
+        splitAction?.let { split ->
+            (split.parent as? LinearLayout)?.removeView(split)
+            container.addView(split)
             container.addView(createSpace())
         }
     }

@@ -7,14 +7,18 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
+import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.SafeCloseable
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.MainScope
@@ -29,18 +33,56 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.plus
 
 @LauncherAppSingleton
-class HeadlessWidgetsManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class HeadlessWidgetsManager(
+    private val context: Context,
 ) : SafeCloseable {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tracker: DaggerSingletonTracker,
+    ) : this(context) {
+        tracker.addCloseable(this)
+    }
 
     private val scope = MainScope() + CoroutineName("HeadlessWidgetsManager")
     private val prefs = LauncherPrefs.getDevicePrefs(context)
     private val widgetManager = AppWidgetManager.getInstance(context)
     private val host = HeadlessAppWidgetHost(context)
     private val widgetsMap = mutableMapOf<String, Widget>()
+    private val activeSubscribers = AtomicInteger(0)
 
-    init {
-        host.startListening()
+    @VisibleForTesting
+    internal fun isListeningForTesting(): Boolean = activeSubscribers.get() > 0
+
+    private fun acquireListening() {
+        if (activeSubscribers.getAndIncrement() == 0) {
+            safeStartListening()
+        }
+    }
+
+    private fun releaseListening() {
+        val remaining = activeSubscribers.decrementAndGet()
+        if (remaining <= 0) {
+            activeSubscribers.compareAndSet(remaining, 0)
+            safeStopListening()
+        }
+    }
+
+    private fun safeStartListening() {
+        try {
+            host.startListening()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to start headless AppWidgetHost listening", e)
+        }
+    }
+
+    private fun safeStopListening() {
+        try {
+            host.stopListening()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to stop headless AppWidgetHost listening", e)
+        }
     }
 
     fun getWidget(info: AppWidgetProviderInfo, prefKey: String): Widget {
@@ -49,6 +91,7 @@ class HeadlessWidgetsManager @Inject constructor(
         // The provider can change while the launcher runs (a Google app update, or its search
         // box widget briefly missing so another of its widgets is picked). Rebind under the new
         // provider; Widget.bind() deletes the old ID because it no longer matches.
+        cached?.clearCachedView()
         return Widget(info, prefKey).also { widgetsMap[prefKey] = it }
     }
 
@@ -62,8 +105,10 @@ class HeadlessWidgetsManager @Inject constructor(
 
     override fun close() {
         scope.cancel()
+        widgetsMap.values.forEach { it.clearCachedView() }
         widgetsMap.clear()
-        host.stopListening()
+        activeSubscribers.set(0)
+        safeStopListening()
     }
 
     private class HeadlessAppWidgetHost(context: Context) : AppWidgetHost(context, 1028) {
@@ -83,22 +128,57 @@ class HeadlessWidgetsManager @Inject constructor(
         var updateCallback: ((view: AppWidgetHostView) -> Unit)? = null
 
         override fun updateAppWidget(remoteViews: RemoteViews?) {
-            super.updateAppWidget(remoteViews)
-
-            updateCallback?.invoke(this)
+            try {
+                super.updateAppWidget(remoteViews)
+                updateCallback?.invoke(this)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to apply RemoteViews for headless widget $appWidgetId", e)
+            }
         }
     }
 
     inner class Widget internal constructor(val info: AppWidgetProviderInfo, private val prefKey: String) {
 
         private var widgetId = prefs.getInt(prefKey, -1)
+        private var cachedView: HeadlessAppWidgetHostView? = null
+        private var cachedViewWidgetId: Int = -1
         val isBound: Boolean
             get() = widgetManager.getAppWidgetInfo(widgetId)?.provider == info.provider
         val updates = callbackFlow {
-            val view = host.createView(context, widgetId, info) as HeadlessAppWidgetHostView
-            trySend(view)
-            view.updateCallback = { trySend(it) }
-            awaitClose { view.updateCallback = null }
+            var listeningAcquired = false
+            try {
+                // AppWidgetHost.stopListening() preserves mListeners; reusing the inflated host
+                // view across background stop/start transitions avoids a blank-view flash on Home
+                // return while still receiving any pending RemoteViews updates on startListening().
+                val view = cachedView?.takeIf { cachedViewWidgetId == widgetId } ?: try {
+                    (host.createView(context, widgetId, info) as? HeadlessAppWidgetHostView)?.also {
+                        cachedView = it
+                        cachedViewWidgetId = widgetId
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to create headless widget view for ${info.provider}", e)
+                    null
+                }
+                if (view == null) {
+                    close()
+                    return@callbackFlow
+                }
+                var deliveredDuringStart = false
+                view.updateCallback = {
+                    deliveredDuringStart = true
+                    trySend(it)
+                }
+                acquireListening()
+                listeningAcquired = true
+                if (!deliveredDuringStart) {
+                    trySend(view)
+                }
+                awaitClose { view.updateCallback = null }
+            } finally {
+                if (listeningAcquired) {
+                    releaseListening()
+                }
+            }
         }
             .onStart { if (!isBound) throw WidgetNotBoundException() }
             .shareIn(
@@ -111,6 +191,12 @@ class HeadlessWidgetsManager @Inject constructor(
             bind()
         }
 
+        internal fun clearCachedView() {
+            cachedView?.updateCallback = null
+            cachedView = null
+            cachedViewWidgetId = -1
+        }
+
         fun bind() {
             if (!isBound) {
                 // Another manager may already have replaced this instance's cached ID. Reuse
@@ -121,6 +207,7 @@ class HeadlessWidgetsManager @Inject constructor(
                     widgetManager.getAppWidgetInfo(persistedId)?.provider == info.provider
                 ) {
                     widgetId = persistedId
+                    clearCachedView()
                     return
                 }
 
@@ -129,6 +216,7 @@ class HeadlessWidgetsManager @Inject constructor(
                 }
 
                 widgetId = host.allocateAppWidgetId()
+                clearCachedView()
                 widgetManager.bindAppWidgetIdIfAllowed(
                     widgetId,
                     info.profile,
@@ -156,6 +244,7 @@ class HeadlessWidgetsManager @Inject constructor(
     private class WidgetNotBoundException : RuntimeException()
 
     companion object {
+        private const val TAG = "HeadlessWidgetsManager"
 
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getHeadlessWidgetsManager)
     }

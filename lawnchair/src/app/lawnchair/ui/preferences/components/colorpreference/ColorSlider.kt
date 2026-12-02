@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredSize
@@ -14,12 +13,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.lawnchair.ui.preferences.components.controls.SliderHapticOutcome
+import app.lawnchair.ui.preferences.components.controls.SliderThreshold
+import app.lawnchair.ui.preferences.components.controls.evaluateSliderHaptic
 import app.lawnchair.ui.preferences.components.controls.getSteps
 import app.lawnchair.ui.preferences.components.controls.snapSliderValue
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
@@ -49,6 +57,8 @@ fun RgbColorSlider(
     val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(LocalContext.current)
     val step = 0f
     val rgbRange = 0f..255f
+    var thresholdReached by remember { mutableStateOf<SliderThreshold?>(null) }
+    var lastHapticValue by remember { mutableStateOf(value.toFloat()) }
 
     PreferenceTemplate(
         modifier = modifier,
@@ -59,9 +69,17 @@ fun RgbColorSlider(
                 modifier = Modifier
                     .fillMaxWidth(),
             ) {
-                Text(text = label)
+                Text(
+                    text = label,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                 ) {
                     val valueText = snapSliderValue(rgbRange.start, value.toFloat(), step)
                         .roundToInt().toString()
@@ -83,14 +101,32 @@ fun RgbColorSlider(
                 )
                 Slider(
                     value = value.toFloat(),
-                    onValueChange = {
-                        mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_CONTINUOUS)
-                        onValueChange(it)
+                    onValueChange = { newValue ->
+                        val decision = evaluateSliderHaptic(
+                            newValue = newValue,
+                            valueRange = rgbRange,
+                            step = step,
+                            previousThreshold = thresholdReached,
+                            lastHapticValue = lastHapticValue,
+                        )
+                        thresholdReached = decision.nextThreshold
+                        lastHapticValue = decision.nextLastHapticValue
+                        when (decision.outcome) {
+                            SliderHapticOutcome.LIMIT_START,
+                            SliderHapticOutcome.LIMIT_END,
+                            -> mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_THRESHOLD_INDICATOR_LIMIT)
+
+                            SliderHapticOutcome.STEP_DISCRETE,
+                            SliderHapticOutcome.STEP_CONTINUOUS,
+                            -> mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_CONTINUOUS)
+
+                            SliderHapticOutcome.NONE -> Unit
+                        }
+                        onValueChange(newValue)
                     },
                     valueRange = rgbRange,
                     steps = getSteps(rgbRange, step),
                     modifier = Modifier
-                        .height(24.dp)
                         .weight(1f)
                         .padding(horizontal = 3.dp),
                 )
@@ -132,6 +168,9 @@ fun HsbColorSlider(
         HsbSliderType.BRIGHTNESS -> stringResource(id = R.string.hsb_brightness)
     }
 
+    var thresholdReached by remember(type) { mutableStateOf<SliderThreshold?>(null) }
+    var lastHapticValue by remember(type) { mutableFloatStateOf(value) }
+
     PreferenceTemplate(
         title = {
             Row(
@@ -140,9 +179,17 @@ fun HsbColorSlider(
                 modifier = Modifier
                     .fillMaxWidth(),
             ) {
-                Text(text = label)
+                Text(
+                    text = label,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                )
                 CompositionLocalProvider(
                     LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                    LocalTextStyle provides MaterialTheme.typography.bodyLarge.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                 ) {
                     val valueText = snapSliderValue(range.start, value, step)
                     Text(
@@ -154,6 +201,7 @@ fun HsbColorSlider(
                         } else {
                             "${valueText.roundToInt()}°"
                         },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -184,17 +232,34 @@ fun HsbColorSlider(
                 }
                 Slider(
                     value = value,
-                    onValueChange = {
-                        mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_CONTINUOUS)
-                        onValueChange(it)
+                    onValueChange = { newValue ->
+                        val decision = evaluateSliderHaptic(
+                            newValue = newValue,
+                            valueRange = range,
+                            step = step,
+                            previousThreshold = thresholdReached,
+                            lastHapticValue = lastHapticValue,
+                        )
+                        thresholdReached = decision.nextThreshold
+                        lastHapticValue = decision.nextLastHapticValue
+                        when (decision.outcome) {
+                            SliderHapticOutcome.LIMIT_START,
+                            SliderHapticOutcome.LIMIT_END,
+                            -> mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_THRESHOLD_INDICATOR_LIMIT)
+
+                            SliderHapticOutcome.STEP_DISCRETE,
+                            SliderHapticOutcome.STEP_CONTINUOUS,
+                            -> mMSDLPlayerWrapper.playToken(MSDLToken.DRAG_INDICATOR_CONTINUOUS)
+
+                            SliderHapticOutcome.NONE -> Unit
+                        }
+                        onValueChange(newValue)
                     },
                     onValueChangeFinished = { },
                     valueRange = range,
                     steps = getSteps(range, step),
                     colors = SliderDefaults.colors(),
-                    modifier = Modifier
-                        .height(24.dp)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
