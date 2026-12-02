@@ -139,6 +139,18 @@ public class QuickStepContract {
     // This only takes effect while the IME is visible. By default, it is set while the IME is
     // visible, but may be overridden by the backDispositionMode set by the IME.
     public static final long SYSUI_STATE_BACK_DISMISS_IME = 1L << 36;
+    // Whether WindowManagerService/DisplayPolicy returns false for hasNavigationBar().
+    public static final long SYSUI_STATE_NAVIGATION_BAR_DISABLED = 1L << 37;
+    // Whether dual shade is enabled.
+    public static final long SYSUI_STATE_DUAL_SHADE_ENABLED = 1L << 38;
+    // A SysUI dialog is showing that should stash the taskbar.
+    public static final long SYSUI_STATE_DIALOG_STASH_TASKBAR = 1L << 39;
+    // The home screen is peeking in desktop mode.
+    public static final long SYSUI_STATE_HOME_SCREEN_PEEKING = 1L << 40;
+    // Quick actions overlay is showing.
+    public static final long SYSUI_STATE_QUICK_ACTIONS_SHOWING = 1L << 41;
+    // The BiometricPrompt UI is showing.
+    public static final long SYSUI_STATE_BIOMETRIC_PROMPT_SHOWING = 1L << 42;
 
     // Mask for SystemUiStateFlags to isolate SYSUI_STATE_AWAKE and
     // SYSUI_STATE_WAKEFULNESS_TRANSITION, to match WAKEFULNESS_* constants
@@ -191,6 +203,12 @@ public class QuickStepContract {
             SYSUI_STATE_DISABLE_GESTURE_PIP_ANIMATING,
             SYSUI_STATE_COMMUNAL_HUB_SHOWING,
             SYSUI_STATE_BACK_DISMISS_IME,
+            SYSUI_STATE_NAVIGATION_BAR_DISABLED,
+            SYSUI_STATE_DUAL_SHADE_ENABLED,
+            SYSUI_STATE_DIALOG_STASH_TASKBAR,
+            SYSUI_STATE_HOME_SCREEN_PEEKING,
+            SYSUI_STATE_QUICK_ACTIONS_SHOWING,
+            SYSUI_STATE_BIOMETRIC_PROMPT_SHOWING,
     })
     public @interface SystemUiStateFlags {}
 
@@ -304,6 +322,24 @@ public class QuickStepContract {
         if ((flags & SYSUI_STATE_BACK_DISMISS_IME) != 0) {
             str.add("back_dismiss_ime");
         }
+        if ((flags & SYSUI_STATE_NAVIGATION_BAR_DISABLED) != 0) {
+            str.add("hasNavigationBar=false");
+        }
+        if ((flags & SYSUI_STATE_DUAL_SHADE_ENABLED) != 0) {
+            str.add("dual_shade_enabled");
+        }
+        if ((flags & SYSUI_STATE_DIALOG_STASH_TASKBAR) != 0) {
+            str.add("dialog_stash_taskbar");
+        }
+        if ((flags & SYSUI_STATE_HOME_SCREEN_PEEKING) != 0) {
+            str.add("home_screen_peeking");
+        }
+        if ((flags & SYSUI_STATE_QUICK_ACTIONS_SHOWING) != 0) {
+            str.add("quick_actions_showing");
+        }
+        if ((flags & SYSUI_STATE_BIOMETRIC_PROMPT_SHOWING) != 0) {
+            str.add("biometric_prompt_showing");
+        }
 
         return str.toString();
     }
@@ -328,13 +364,14 @@ public class QuickStepContract {
         if ((sysuiStateFlags & SYSUI_STATE_ALLOW_GESTURE_IGNORING_BAR_VISIBILITY) != 0) {
             sysuiStateFlags &= ~SYSUI_STATE_NAV_BAR_HIDDEN;
         }
-        // Disable when in quick settings, screen pinning, immersive, the bouncer is showing, 
-        // or search is disabled
+        // Disable when in quick settings, screen pinning, immersive, the bouncer is showing,
+        // search is disabled, or biometric prompt is showing
         long disableFlags = SYSUI_STATE_SCREEN_PINNING
                 | SYSUI_STATE_NAV_BAR_HIDDEN
                 | SYSUI_STATE_BOUNCER_SHOWING
                 | SYSUI_STATE_SEARCH_DISABLED
-                | SYSUI_STATE_QUICK_SETTINGS_EXPANDED;
+                | SYSUI_STATE_QUICK_SETTINGS_EXPANDED
+                | SYSUI_STATE_BIOMETRIC_PROMPT_SHOWING;
         if ((sysuiStateFlags & disableFlags) != 0) {
             return true;
         }

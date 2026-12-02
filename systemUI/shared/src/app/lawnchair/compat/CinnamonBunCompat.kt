@@ -3,6 +3,7 @@ package app.lawnchair.compat
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.hardware.HardwareBuffer
+import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import android.os.RemoteException
@@ -15,6 +16,7 @@ import android.window.RemoteTransition
 import android.window.TaskSnapshot
 import android.window.TaskSnapshotListener
 import android.window.TransitionFilter
+import androidx.annotation.VisibleForTesting
 import com.android.systemui.shared.recents.ISystemUiProxy
 import com.android.wm.shell.shared.IHomeTransitionListener
 import com.android.wm.shell.shared.IShellTransitions
@@ -23,6 +25,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.function.BooleanSupplier
 
 /**
  * Android 17 (API 37) framework calls that the Android 16 prebuilt the launcher compiles against
@@ -168,6 +171,38 @@ object CinnamonBunCompat {
     // TaskSnapshotManager.RESOLUTION_HIGH and RESOLUTION_LOW
     private const val RESOLUTION_HIGH = 1
     private const val RESOLUTION_LOW = 2
+
+    /** `Build.VERSION_CODES_FULL.CINNAMON_BUN_2` (Android 17.2 / CP4A). */
+    const val CINNAMON_BUN_2_SDK_INT_FULL = 3700002
+
+    @Volatile
+    private var atLeastCinnamonBun2OverrideForTesting: BooleanSupplier? = null
+
+    /**
+     * Overrides [isAtLeastCinnamonBun2] in unit tests so both Android 17.0 (`CP2A`, 3700000) and
+     * Android 17.2 (`CP4A`, 3700002) Binder wire formats can be verified deterministically. Pass
+     * `null` to restore the default runtime check.
+     */
+    @JvmStatic
+    @VisibleForTesting
+    fun setAtLeastCinnamonBun2ForTesting(predicate: BooleanSupplier?) {
+        atLeastCinnamonBun2OverrideForTesting = predicate
+    }
+
+    /**
+     * Returns whether the running platform is Android 17.2 (`CP4A`, `SDK_INT_FULL >= 3700002`) or
+     * newer, without referencing any API 37 class literal.
+     */
+    @JvmStatic
+    fun isAtLeastCinnamonBun2(): Boolean {
+        atLeastCinnamonBun2OverrideForTesting?.let { return it.asBoolean }
+        if (Build.VERSION.SDK_INT < 37) return false
+        return try {
+            Build.VERSION.SDK_INT_FULL >= CINNAMON_BUN_2_SDK_INT_FULL
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     /** `TaskSnapshotManager.getInstance().getTaskSnapshot(taskId, resolution)`. */
     @JvmStatic
