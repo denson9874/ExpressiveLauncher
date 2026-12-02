@@ -28,6 +28,7 @@ import android.app.TaskInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ParceledListSlice;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.Process;
@@ -175,6 +176,9 @@ public class RecentTasksList {
 
             @Override
             public void onRunningTaskAppeared(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
                 mMainThreadExecutor.execute(() -> {
                     RecentTasksList.this.onRunningTaskAppeared(taskInfo);
                 });
@@ -182,6 +186,9 @@ public class RecentTasksList {
 
             @Override
             public void onRunningTaskVanished(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
                 mMainThreadExecutor.execute(() -> {
                     RecentTasksList.this.onRunningTaskVanished(taskInfo);
                 });
@@ -189,6 +196,9 @@ public class RecentTasksList {
 
             @Override
             public void onRunningTaskChanged(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
                 mMainThreadExecutor.execute(() -> {
                     RecentTasksList.this.onRunningTaskChanged(taskInfo);
                 });
@@ -199,24 +209,54 @@ public class RecentTasksList {
                 if (taskToFront == null) {
                     return;
                 }
+                final TaskInfo baseTaskInfo = taskToFront.getBaseGroupedTask().getTaskInfo1();
+                if (baseTaskInfo == null) {
+                    return;
+                }
                 mMainThreadExecutor.execute(() -> {
-                    topTaskTracker.handleTaskMovedToFront(
-                            taskToFront.getBaseGroupedTask().getTaskInfo1());
+                    topTaskTracker.handleTaskMovedToFront(baseTaskInfo);
                 });
             }
 
             @Override
             public void onTaskInfoChanged(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
                 mMainThreadExecutor.execute(() -> topTaskTracker.onTaskChanged(taskInfo));
             }
 
             @Override
             public void onVisibleTasksChanged(GroupedTaskInfo[] visibleTasks) {
+                if (visibleTasks == null) {
+                    return;
+                }
+                final GroupedTaskInfo[] nonNullTasks = filterNonNullGroupedTasks(visibleTasks);
                 mMainThreadExecutor.execute(() -> {
-                    topTaskTracker.onVisibleTasksChanged(visibleTasks);
+                    topTaskTracker.onVisibleTasksChanged(nonNullTasks);
                 });
             }
         };
+    }
+
+    private static GroupedTaskInfo[] filterNonNullGroupedTasks(GroupedTaskInfo[] visibleTasks) {
+        boolean hasNull = false;
+        for (GroupedTaskInfo task : visibleTasks) {
+            if (task == null) {
+                hasNull = true;
+                break;
+            }
+        }
+        if (!hasNull) {
+            return visibleTasks;
+        }
+        ArrayList<GroupedTaskInfo> filtered = new ArrayList<>(visibleTasks.length);
+        for (GroupedTaskInfo task : visibleTasks) {
+            if (task != null) {
+                filtered.add(task);
+            }
+        }
+        return filtered.toArray(new GroupedTaskInfo[0]);
     }
 
     /**
@@ -286,6 +326,12 @@ public class RecentTasksList {
             }
         }
 
+        private static void enforceNoDataAvailCompat(Parcel data) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                data.enforceNoDataAvail();
+            }
+        }
+
         @Override
         public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
                 throws RemoteException {
@@ -294,21 +340,21 @@ public class RecentTasksList {
                     case TRANSACTION_ON_RECENT_TASKS_CHANGED: {
                         data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
                         int updatedFlags = data.readInt();
-                        data.enforceNoDataAvail();
+                        enforceNoDataAvailCompat(data);
                         onRecentTasksChanged(updatedFlags);
                         return true;
                     }
                     case TRANSACTION_ON_TASK_MINIMIZED_R2: {
                         data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
                         RunningTaskInfo taskInfo = data.readTypedObject(RunningTaskInfo.CREATOR);
-                        data.enforceNoDataAvail();
+                        enforceNoDataAvailCompat(data);
                         onTaskMinimized(taskInfo);
                         return true;
                     }
                     case TRANSACTION_ON_TASK_INFO_CHANGED_R2: {
                         data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
                         RunningTaskInfo taskInfo = data.readTypedObject(RunningTaskInfo.CREATOR);
-                        data.enforceNoDataAvail();
+                        enforceNoDataAvailCompat(data);
                         onTaskInfoChanged(taskInfo);
                         return true;
                     }
@@ -316,7 +362,7 @@ public class RecentTasksList {
                         data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
                         GroupedTaskInfo[] visibleTasks =
                                 data.createTypedArray(GroupedTaskInfo.CREATOR);
-                        data.enforceNoDataAvail();
+                        enforceNoDataAvailCompat(data);
                         onVisibleTasksChanged(visibleTasks);
                         return true;
                     }

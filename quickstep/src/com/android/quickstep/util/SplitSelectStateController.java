@@ -51,8 +51,10 @@ import android.content.pm.ShortcutInfo;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Parcel;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.util.Log;
@@ -70,6 +72,7 @@ import androidx.annotation.VisibleForTesting;
 
 import com.android.internal.logging.InstanceId;
 import com.android.launcher3.R;
+import com.android.launcher3.Utilities;
 import com.android.launcher3.anim.PendingAnimation;
 import com.android.launcher3.apppairs.AppPairIcon;
 import com.android.launcher3.icons.IconProvider;
@@ -108,6 +111,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+
+import app.lawnchair.compat.CinnamonBunCompat;
 
 /**
  * Represent data needed for the transient state when user has selected one app for split screen
@@ -1009,11 +1014,17 @@ public class SplitSelectStateController {
      * Wrapper for the ISplitSelectListener stub to prevent lingering references to the launcher
      * activity via the controller.
      */
-    private static class DesktopSplitSelectListenerImpl extends ISplitSelectListener.Stub {
+    @VisibleForTesting
+    public static class DesktopSplitSelectListenerImpl extends ISplitSelectListener.Stub {
+
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_REQUEST_SPLIT_SELECT =
+                IBinder.FIRST_CALL_TRANSACTION;
 
         private SplitFromDesktopController mController;
 
-        DesktopSplitSelectListenerImpl(@NonNull SplitFromDesktopController controller) {
+        @VisibleForTesting
+        public DesktopSplitSelectListenerImpl(@Nullable SplitFromDesktopController controller) {
             mController = controller;
         }
 
@@ -1022,6 +1033,33 @@ public class SplitSelectStateController {
          */
         void release() {
             mController = null;
+        }
+
+        @Override
+        public boolean onTransact(int code, Parcel data, @Nullable Parcel reply, int flags)
+                throws RemoteException {
+            if (Utilities.ATLEAST_CINNAMON_BUN && code == TRANSACTION_ON_REQUEST_SPLIT_SELECT) {
+                // Android 17 made ISplitSelectListener.onRequestSplitSelect oneway void
+                // (reply == null), and Android 17.2 (CP4A) appended skipHomeRevealAnimation.
+                data.enforceInterface(ISplitSelectListener.DESCRIPTOR);
+                ActivityManager.RunningTaskInfo taskInfo =
+                        data.readTypedObject(ActivityManager.RunningTaskInfo.CREATOR);
+                int splitPosition = data.readInt();
+                Rect taskBounds = data.readTypedObject(Rect.CREATOR);
+                boolean startRecents = data.readBoolean();
+                WindowContainerTransaction withRecentsWct =
+                        data.readTypedObject(WindowContainerTransaction.CREATOR);
+                if (CinnamonBunCompat.isAtLeastCinnamonBun2()) {
+                    data.readBoolean(); // skipHomeRevealAnimation
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    data.enforceNoDataAvail();
+                }
+                onRequestSplitSelect(taskInfo, splitPosition, taskBounds, startRecents,
+                        withRecentsWct);
+                return true;
+            }
+            return super.onTransact(code, data, reply, flags);
         }
 
         @Override

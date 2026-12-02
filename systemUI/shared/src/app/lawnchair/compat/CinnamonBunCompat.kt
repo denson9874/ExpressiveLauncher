@@ -18,6 +18,7 @@ import android.window.TaskSnapshotListener
 import android.window.TransitionFilter
 import androidx.annotation.VisibleForTesting
 import com.android.systemui.shared.recents.ISystemUiProxy
+import com.android.wm.shell.shared.GroupedTaskInfo
 import com.android.wm.shell.shared.IHomeTransitionListener
 import com.android.wm.shell.shared.IShellTransitions
 import java.lang.ref.WeakReference
@@ -173,34 +174,47 @@ object CinnamonBunCompat {
     private const val RESOLUTION_LOW = 2
 
     /** `Build.VERSION_CODES_FULL.CINNAMON_BUN_2` (Android 17.2 / CP4A). */
-    const val CINNAMON_BUN_2_SDK_INT_FULL = 3700002
+    const val CINNAMON_BUN_2_SDK_INT_FULL = GroupedTaskInfo.CINNAMON_BUN_2_SDK_INT_FULL
 
     @Volatile
-    private var atLeastCinnamonBun2OverrideForTesting: BooleanSupplier? = null
+    private var atLeastCinnamonBun2FallbackOverrideForTesting: BooleanSupplier? = null
 
     /**
-     * Overrides [isAtLeastCinnamonBun2] in unit tests so both Android 17.0 (`CP2A`, 3700000) and
-     * Android 17.2 (`CP4A`, 3700002) Binder wire formats can be verified deterministically. Pass
-     * `null` to restore the default runtime check.
+     * Overrides [isAtLeastCinnamonBun2] (and [GroupedTaskInfo.hasTaskExtrasWireFormat]) in unit
+     * tests so both Android 17.0 (`CP2A`, 3700000) and Android 17.2 (`CP4A`, 3700002) Binder wire
+     * formats stay in lockstep across `:shared`, `:wmshell`, and `:quickstep`. Pass `null` to
+     * restore the default runtime check.
      */
     @JvmStatic
     @VisibleForTesting
     fun setAtLeastCinnamonBun2ForTesting(predicate: BooleanSupplier?) {
-        atLeastCinnamonBun2OverrideForTesting = predicate
+        try {
+            GroupedTaskInfo.setTaskExtrasWireFormatPredicateForTesting(predicate)
+            atLeastCinnamonBun2FallbackOverrideForTesting = null
+        } catch (_: LinkageError) {
+            atLeastCinnamonBun2FallbackOverrideForTesting = predicate
+        }
     }
 
     /**
      * Returns whether the running platform is Android 17.2 (`CP4A`, `SDK_INT_FULL >= 3700002`) or
      * newer, without referencing any API 37 class literal.
+     *
+     * Delegates to [GroupedTaskInfo.hasTaskExtrasWireFormat] so `GroupedTaskInfo` parceling and
+     * Quickstep Binder stubs always share a single version predicate.
      */
     @JvmStatic
     fun isAtLeastCinnamonBun2(): Boolean {
-        atLeastCinnamonBun2OverrideForTesting?.let { return it.asBoolean }
-        if (Build.VERSION.SDK_INT < 37) return false
         return try {
-            Build.VERSION.SDK_INT_FULL >= CINNAMON_BUN_2_SDK_INT_FULL
-        } catch (_: Throwable) {
-            false
+            GroupedTaskInfo.hasTaskExtrasWireFormat()
+        } catch (_: LinkageError) {
+            atLeastCinnamonBun2FallbackOverrideForTesting?.let { return it.asBoolean }
+            if (Build.VERSION.SDK_INT < 37) return false
+            try {
+                Build.VERSION.SDK_INT_FULL >= CINNAMON_BUN_2_SDK_INT_FULL
+            } catch (_: Throwable) {
+                false
+            }
         }
     }
 

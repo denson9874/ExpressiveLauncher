@@ -2,20 +2,30 @@ package com.android.quickstep
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.TaskInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Rect
 import android.os.BadParcelableException
+import android.os.Build
 import android.os.IBinder
+import android.os.Looper
 import android.os.Parcel
 import android.util.SparseArray
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.Display.INVALID_DISPLAY
 import android.window.IWindowContainerToken
 import android.window.WindowContainerToken
+import android.window.WindowContainerTransaction
+import app.lawnchair.LawnchairApp
 import app.lawnchair.compat.CinnamonBunCompat
+import com.android.launcher3.statehandlers.DesktopVisibilityController
+import com.android.launcher3.util.DaggerSingletonTracker
+import com.android.launcher3.util.Executors
+import com.android.quickstep.util.SplitSelectStateController
 import com.android.systemui.shared.system.QuickStepContract
+import com.android.wm.shell.desktopmode.IDesktopTaskListener
 import com.android.wm.shell.recents.IRecentTasksListener
 import com.android.wm.shell.shared.ExtraTaskInfo
 import com.android.wm.shell.shared.GroupedTaskInfo
@@ -23,9 +33,12 @@ import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_DESK
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_FULLSCREEN
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_MIXED
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_SPLIT
+import com.android.wm.shell.shared.IHomeTransitionListener
 import com.android.wm.shell.shared.TaskIdToExtraInfo
+import com.android.wm.shell.shared.desktopmode.DesktopModeTransitionSource
 import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50
+import com.android.wm.shell.splitscreen.ISplitSelectListener
 import com.google.common.truth.Truth.assertThat
 import kotlinx.parcelize.parcelableCreator
 import org.junit.After
@@ -33,7 +46,10 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37], application = Application::class)
@@ -646,18 +662,52 @@ class CinnamonBun2IpcCompatTest {
     }
 
     @Test
-    fun cinnamonBunCompat_isAtLeastCinnamonBun2_respectsTestingOverride() {
+    fun cinnamonBunCompat_isAtLeastCinnamonBun2_respectsTestingOverrideAndStaysInSyncWithGroupedTaskInfo() {
         assertThat(CinnamonBunCompat.CINNAMON_BUN_2_SDK_INT_FULL).isEqualTo(3700002)
 
+        // Setting only CinnamonBunCompat must also switch GroupedTaskInfo (single source of truth).
         CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
         assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isTrue()
+        assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isTrue()
 
-        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { false }
+        // Setting only GroupedTaskInfo must also switch CinnamonBunCompat.
+        GroupedTaskInfo.setTaskExtrasWireFormatPredicateForTesting { false }
+        assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isFalse()
         assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isFalse()
 
         CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting(null)
         // Robolectric SDK 37 defaults below 3700002 (37.0 CP2A).
         assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isFalse()
+        assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isFalse()
+    }
+
+    @Test
+    fun defaultRuntimeCheck_evaluatesRealBuildVersionSdkIntFullBoundary() {
+        val originalSdkIntFull: Int =
+            ReflectionHelpers.getStaticField(Build.VERSION::class.java, "SDK_INT_FULL")
+        try {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT_FULL", 3700000)
+            assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isFalse()
+            assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isFalse()
+
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT_FULL", 3700001)
+            assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isFalse()
+            assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isFalse()
+
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT_FULL", 3700002)
+            assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isTrue()
+            assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isTrue()
+
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT_FULL", 3700003)
+            assertThat(CinnamonBunCompat.isAtLeastCinnamonBun2()).isTrue()
+            assertThat(GroupedTaskInfo.hasTaskExtrasWireFormat()).isTrue()
+        } finally {
+            ReflectionHelpers.setStaticField(
+                Build.VERSION::class.java,
+                "SDK_INT_FULL",
+                originalSdkIntFull,
+            )
+        }
     }
 
     @Test
@@ -668,17 +718,31 @@ class CinnamonBun2IpcCompatTest {
     }
 
     @Test
-    fun recentTasksListener_defaultConstructorUsesCinnamonBunCompatPredicate() {
+    @Config(sdk = [31])
+    fun recentTasksListener_api31_doesNotThrowNoSuchMethodErrorOnEnforceNoDataAvail() {
+        val stub = RecordingRecentTasksListenerStub { true }
+        transactOneWay(stub, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_RECENT_TASKS_CHANGED) {
+            writeInt(1)
+        }
+        assertThat(stub.recentTasksChangedFlags).containsExactly(1)
+    }
+
+    @Test
+    fun recentTasksListener_defaultConstructorUsesCinnamonBunCompatPredicateAndSharedGroupedTaskWireFormat() {
         val stub = object : RecentTasksList.CompatRecentTasksListenerStub() {
             var minimizedCalls = 0
             var infoChangedCalls = 0
+            var lastVisibleTasks: Array<GroupedTaskInfo>? = null
 
             override fun onRecentTasksChanged() = Unit
             override fun onRunningTaskAppeared(taskInfo: ActivityManager.RunningTaskInfo) = Unit
             override fun onRunningTaskVanished(taskInfo: ActivityManager.RunningTaskInfo) = Unit
             override fun onRunningTaskChanged(taskInfo: ActivityManager.RunningTaskInfo) = Unit
             override fun onTaskMovedToFront(taskToFront: GroupedTaskInfo) = Unit
-            override fun onVisibleTasksChanged(visibleTasks: Array<GroupedTaskInfo>) = Unit
+
+            override fun onVisibleTasksChanged(visibleTasks: Array<GroupedTaskInfo>) {
+                lastVisibleTasks = visibleTasks
+            }
 
             override fun onTaskMinimized(taskInfo: ActivityManager.RunningTaskInfo?) {
                 minimizedCalls++
@@ -698,7 +762,8 @@ class CinnamonBun2IpcCompatTest {
         assertThat(stub.infoChangedCalls).isEqualTo(1)
         assertThat(stub.minimizedCalls).isEqualTo(0)
 
-        // Under CP4A (37.2), tx 6 routes to onTaskMinimized and tx 7 routes to onTaskInfoChanged.
+        // Setting ONLY CinnamonBunCompat enables CP4A across BOTH listener dispatch AND
+        // GroupedTaskInfo parceling (no split-brain).
         CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
         transactOneWay(stub, IBinder.FIRST_CALL_TRANSACTION + 5) {
             writeTypedObject(createRunningTaskInfo(32), 0)
@@ -710,6 +775,309 @@ class CinnamonBun2IpcCompatTest {
             writeTypedObject(createRunningTaskInfo(33), 0)
         }
         assertThat(stub.infoChangedCalls).isEqualTo(2)
+
+        val cp4aGroups = buildFourDiverseGroups(withExtras = true)
+        transactOneWay(stub, IBinder.FIRST_CALL_TRANSACTION + 7) {
+            writeTypedArray(cp4aGroups, 0)
+        }
+        assertThat(stub.lastVisibleTasks).isNotNull()
+        assertThat(stub.lastVisibleTasks!!).hasLength(4)
+        assertFourDiverseGroupsMatch(stub.lastVisibleTasks!!, expectExtras = true)
+    }
+
+    @Test
+    fun recentTasksList_productionListenerHandlesCp4aTransactionsAndNullablePayloadsSafely() {
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
+
+        val fakeApp = LawnchairApp().apply {
+            ReflectionHelpers.setField(this, "compatible", false)
+        }
+        val previousInstance: Any? =
+            ReflectionHelpers.getStaticField(LawnchairApp::class.java, "instance")
+        ReflectionHelpers.setStaticField(LawnchairApp::class.java, "instance", fakeApp)
+        try {
+            val context = RuntimeEnvironment.getApplication()
+            val keyguardManager = context.getSystemService(KeyguardManager::class.java)
+            val sysUiProxy = SystemUiProxy(context)
+            val tracker = ReflectionHelpers.callConstructor(DaggerSingletonTracker::class.java)
+            val desktopVisibilityController =
+                DesktopVisibilityController(context, sysUiProxy, tracker)
+
+            val movedToFrontIds = mutableListOf<Int>()
+            val changedTaskIds = mutableListOf<Int>()
+            var lastVisibleTasks: Array<GroupedTaskInfo>? = null
+            val topTaskTracker = object : TopTaskTracker(
+                context,
+                tracker,
+                sysUiProxy,
+                desktopVisibilityController,
+            ) {
+                override fun handleTaskMovedToFront(taskInfo: TaskInfo) {
+                    movedToFrontIds.add(taskInfo.taskId)
+                }
+
+                override fun onTaskChanged(taskInfo: ActivityManager.RunningTaskInfo) {
+                    changedTaskIds.add(taskInfo.taskId)
+                }
+
+                override fun onVisibleTasksChanged(visibleTasks: Array<GroupedTaskInfo>) {
+                    lastVisibleTasks = visibleTasks
+                }
+            }
+
+            val recentTasksList = RecentTasksList(
+                context,
+                Executors.MAIN_EXECUTOR,
+                keyguardManager,
+                sysUiProxy,
+                topTaskTracker,
+                tracker,
+            )
+            var changedCallbacks = 0
+            recentTasksList.registerRecentTasksChangedListener { changedCallbacks++ }
+
+            val listener = recentTasksList.createRecentTasksListener(
+                topTaskTracker,
+                CinnamonBunCompat::isAtLeastCinnamonBun2,
+            )
+
+            // tx 1: onRecentTasksChanged(int updatedFlags)
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_RECENT_TASKS_CHANGED) {
+                writeInt(1 shl 0)
+            }
+            // tx 5: onTaskMovedToFront with empty TYPE_DESK (taskInfo1 == null) must not NPE
+            val emptyDesk = GroupedTaskInfo.forDeskTasks(5, DEFAULT_DISPLAY, emptyList(), emptySet())
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_TASK_MOVED_TO_FRONT) {
+                writeTypedObject(emptyDesk, 0)
+            }
+            // tx 6: onTaskMinimized must NOT invoke topTaskTracker.onTaskChanged
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_TASK_MINIMIZED_R2) {
+                writeTypedObject(createRunningTaskInfo(50), 0)
+            }
+            // tx 7: null RunningTaskInfo must not NPE; valid RunningTaskInfo must forward
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_TASK_INFO_CHANGED_R2) {
+                writeTypedObject<ActivityManager.RunningTaskInfo>(null, 0)
+            }
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_TASK_INFO_CHANGED_R2) {
+                writeTypedObject(createRunningTaskInfo(51), 0)
+            }
+            // tx 8: null GroupedTaskInfo[] must not NPE; array with null element filters cleanly
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_VISIBLE_TASKS_CHANGED_R2) {
+                writeTypedArray<GroupedTaskInfo>(null, 0)
+            }
+            val groupWithExtras = GroupedTaskInfo.forFullscreenTasks(
+                createTaskInfo(52),
+                SparseArray<ExtraTaskInfo>().apply { put(52, ExtraTaskInfo(5_200L, 18.0f)) },
+            )
+            transactOneWay(listener, RecentTasksList.CompatRecentTasksListenerStub.TRANSACTION_ON_VISIBLE_TASKS_CHANGED_R2) {
+                writeTypedArray(arrayOf(null, groupWithExtras), 0)
+            }
+
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertThat(changedCallbacks).isEqualTo(1)
+            assertThat(movedToFrontIds).isEmpty()
+            assertThat(changedTaskIds).containsExactly(51)
+            val visibleTasks = lastVisibleTasks
+            assertThat(visibleTasks).isNotNull()
+            assertThat(visibleTasks!!).hasLength(1)
+            assertThat(visibleTasks[0].getExtraInfoById(52))
+                .isEqualTo(ExtraTaskInfo(5_200L, 18.0f))
+        } finally {
+            ReflectionHelpers.setStaticField(LawnchairApp::class.java, "instance", previousInstance)
+        }
+    }
+
+    @Test
+    fun homeVisibilityState_consumes3BooleansOnCp2aAnd4BooleansOnCp4a() {
+        val state = HomeVisibilityState()
+        val stub = state.createListenerStub()
+
+        // CP2A (37.0): 3 booleans
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { false }
+        val cp2aData = Parcel.obtain()
+        try {
+            cp2aData.writeInterfaceToken(IHomeTransitionListener.DESCRIPTOR)
+            cp2aData.writeBoolean(false)
+            cp2aData.writeBoolean(true)
+            cp2aData.writeBoolean(false)
+            cp2aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    HomeVisibilityState.TRANSACTION_HOME_VISIBILITY,
+                    cp2aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isTrue()
+            assertThat(cp2aData.dataAvail()).isEqualTo(0)
+        } finally {
+            cp2aData.recycle()
+        }
+
+        // CP4A (37.2): 4 booleans including skipHomeRevealAnimation
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
+        val cp4aData = Parcel.obtain()
+        try {
+            cp4aData.writeInterfaceToken(IHomeTransitionListener.DESCRIPTOR)
+            cp4aData.writeBoolean(true)
+            cp4aData.writeBoolean(false)
+            cp4aData.writeBoolean(false)
+            cp4aData.writeBoolean(true) // skipHomeRevealAnimation
+            cp4aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    HomeVisibilityState.TRANSACTION_HOME_VISIBILITY,
+                    cp4aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isTrue()
+            assertThat(cp4aData.dataAvail()).isEqualTo(0)
+        } finally {
+            cp4aData.recycle()
+        }
+    }
+
+    @Test
+    fun desktopTaskListener_handlesCp4aOnDefaultDeskChangedTransaction() {
+        assertThat(DesktopVisibilityController.TRANSACTION_ON_DEFAULT_DESK_CHANGED)
+            .isEqualTo(IBinder.FIRST_CALL_TRANSACTION + 11)
+
+        val context = RuntimeEnvironment.getApplication()
+        val controller = DesktopVisibilityController(
+            context,
+            SystemUiProxy(context),
+            ReflectionHelpers.callConstructor(DaggerSingletonTracker::class.java),
+        )
+        val stub = controller.createDesktopTaskListenerForTesting()
+
+        // CP4A (37.2): tx 12 consumes (displayId, newDefaultDesk, oldDefaultDesk) cleanly.
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
+        val cp4aData = Parcel.obtain()
+        try {
+            cp4aData.writeInterfaceToken(IDesktopTaskListener.DESCRIPTOR)
+            cp4aData.writeInt(DEFAULT_DISPLAY)
+            cp4aData.writeInt(3)
+            cp4aData.writeInt(-1)
+            cp4aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    DesktopVisibilityController.TRANSACTION_ON_DEFAULT_DESK_CHANGED,
+                    cp4aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isTrue()
+            assertThat(cp4aData.dataAvail()).isEqualTo(0)
+        } finally {
+            cp4aData.recycle()
+        }
+
+        // CP2A (37.0): tx 12 is unknown -> false.
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { false }
+        val cp2aData = Parcel.obtain()
+        try {
+            cp2aData.writeInterfaceToken(IDesktopTaskListener.DESCRIPTOR)
+            cp2aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    DesktopVisibilityController.TRANSACTION_ON_DEFAULT_DESK_CHANGED,
+                    cp2aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isFalse()
+        } finally {
+            cp2aData.recycle()
+        }
+    }
+
+    @Test
+    fun splitSelectListener_handlesOnewayAndroid17AndCp4aSkipHomeRevealAnimation() {
+        val receivedTaskIds = mutableListOf<Int>()
+        val stub = object : SplitSelectStateController.DesktopSplitSelectListenerImpl(null) {
+            override fun onRequestSplitSelect(
+                taskInfo: ActivityManager.RunningTaskInfo?,
+                splitPosition: Int,
+                taskBounds: Rect?,
+                startRecents: Boolean,
+                withRecentsWct: WindowContainerTransaction?,
+            ): Boolean {
+                receivedTaskIds.add(taskInfo?.taskId ?: -1)
+                return true
+            }
+        }
+
+        // CP2A (37.0): oneway (reply == null) with 5 args.
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { false }
+        val cp2aData = Parcel.obtain()
+        try {
+            cp2aData.writeInterfaceToken(ISplitSelectListener.DESCRIPTOR)
+            cp2aData.writeTypedObject(createRunningTaskInfo(71), 0)
+            cp2aData.writeInt(0)
+            cp2aData.writeTypedObject(Rect(0, 0, 500, 1000), 0)
+            cp2aData.writeBoolean(true)
+            cp2aData.writeTypedObject<WindowContainerTransaction>(null, 0)
+            cp2aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    SplitSelectStateController.DesktopSplitSelectListenerImpl
+                        .TRANSACTION_ON_REQUEST_SPLIT_SELECT,
+                    cp2aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isTrue()
+            assertThat(cp2aData.dataAvail()).isEqualTo(0)
+        } finally {
+            cp2aData.recycle()
+        }
+
+        // CP4A (37.2): oneway (reply == null) with 6 args (appended skipHomeRevealAnimation).
+        CinnamonBunCompat.setAtLeastCinnamonBun2ForTesting { true }
+        val cp4aData = Parcel.obtain()
+        try {
+            cp4aData.writeInterfaceToken(ISplitSelectListener.DESCRIPTOR)
+            cp4aData.writeTypedObject(createRunningTaskInfo(72), 0)
+            cp4aData.writeInt(1)
+            cp4aData.writeTypedObject(Rect(500, 0, 1000, 1000), 0)
+            cp4aData.writeBoolean(false)
+            cp4aData.writeTypedObject<WindowContainerTransaction>(null, 0)
+            cp4aData.writeBoolean(true) // skipHomeRevealAnimation
+            cp4aData.setDataPosition(0)
+            assertThat(
+                stub.onTransact(
+                    SplitSelectStateController.DesktopSplitSelectListenerImpl
+                        .TRANSACTION_ON_REQUEST_SPLIT_SELECT,
+                    cp4aData,
+                    null,
+                    IBinder.FLAG_ONEWAY,
+                ),
+            ).isTrue()
+            assertThat(cp4aData.dataAvail()).isEqualTo(0)
+        } finally {
+            cp4aData.recycle()
+        }
+
+        assertThat(receivedTaskIds).containsExactly(71, 72).inOrder()
+    }
+
+    @Test
+    fun desktopModeTransitionSource_unknownCp4aEnumNameFallsBackToUnknown() {
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeString("FULLSCREEN_EXEMPTION")
+            parcel.writeString("TASK_DRAG")
+            parcel.setDataPosition(0)
+
+            assertThat(DesktopModeTransitionSource.CREATOR.createFromParcel(parcel))
+                .isEqualTo(DesktopModeTransitionSource.UNKNOWN)
+            assertThat(DesktopModeTransitionSource.CREATOR.createFromParcel(parcel))
+                .isEqualTo(DesktopModeTransitionSource.TASK_DRAG)
+        } finally {
+            parcel.recycle()
+        }
     }
 
     private fun transactOneWay(
