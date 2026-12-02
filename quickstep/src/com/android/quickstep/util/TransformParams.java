@@ -24,6 +24,7 @@ import android.window.TransitionInfo;
 
 import androidx.annotation.VisibleForTesting;
 
+import com.android.launcher3.Utilities;
 import com.android.quickstep.RemoteAnimationTargets;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.window.flags2.Flags;
@@ -198,7 +199,8 @@ public class TransformParams {
 
     private void overrideFreeformChangeLeashCornerRadiusToZero(
             RemoteAnimationTarget app, SurfaceControl.Transaction transaction) {
-        if (!Flags.enableDesktopRecentsTransitionsCornersBugfix()) {
+        if (!Utilities.ATLEAST_CINNAMON_BUN
+                && !Flags.enableDesktopRecentsTransitionsCornersBugfix()) {
             return;
         }
         if (app.taskInfo == null || !app.taskInfo.isFreeform()) {
