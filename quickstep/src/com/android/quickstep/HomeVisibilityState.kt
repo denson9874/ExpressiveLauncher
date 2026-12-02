@@ -51,64 +51,7 @@ class HomeVisibilityState {
             isHomeVisible = true
             return
         }
-        val listener =
-            object : Stub() {
-                override fun onTransact(
-                    code: Int,
-                    data: Parcel,
-                    reply: Parcel?,
-                    flags: Int,
-                ): Boolean {
-                    if (Utilities.ATLEAST_CINNAMON_BUN && code == TRANSACTION_HOME_VISIBILITY) {
-                        // Android 17 sends (isVisible, keyguardGoingAwayOrWaking,
-                        // behindDesktop). Home behind a desktop never happens here.
-                        data.enforceInterface(IHomeTransitionListener.DESCRIPTOR)
-                        val isVisible = data.readBoolean()
-                        data.readBoolean()
-                        data.readBoolean()
-                        onHomeVisibilityChanged(isVisible)
-                        return true
-                    }
-                    return super.onTransact(code, data, reply, flags)
-                }
-
-                override fun onHomeVisibilityChanged(isVisible: Boolean) {
-                    Utilities.postAsyncCallback(Executors.MAIN_EXECUTOR.handler) {
-                        isHomeVisible = isVisible
-                        val copiedListeners = listeners.toSet()
-                        copiedListeners.forEach { it.onHomeVisibilityChanged(isVisible) }
-                    }
-                }
-
-                override fun onDisplayInsetsChanged(insetsState: InsetsState) {
-                    val displayFrame = insetsState.displayFrame
-                    val bottomInset =
-                        if (Utilities.ATLEAST_BAKLAVA_1) {
-                            insetsState
-                                .calculateInsets(
-                                    displayFrame,
-                                    displayFrame,
-                                    WindowInsets.Type.navigationBars(),
-                                    false,
-                                )
-                                .bottom
-                        } else {
-                            runCatching {
-                                val method = legacyCalculateInsetsMethod ?: return@runCatching 0
-                                val insets = method.invoke(
-                                    insetsState,
-                                    displayFrame,
-                                    WindowInsets.Type.navigationBars(),
-                                    false,
-                                ) as? android.graphics.Insets
-                                insets?.bottom ?: 0
-                            }.onFailure {
-                                Log.w(TAG, "Failed legacy InsetsState.calculateInsets", it)
-                            }.getOrDefault(0)
-                        }
-                    navbarInsetPosition = displayFrame.bottom - bottomInset
-                }
-            }
+        val listener = createListenerStub()
         try {
             if (Utilities.ATLEAST_CINNAMON_BUN) {
                 CinnamonBunCompat.setHomeTransitionListener(
@@ -124,6 +67,68 @@ class HomeVisibilityState {
         }
     }
 
+    internal fun createListenerStub(): Stub =
+        object : Stub() {
+            override fun onTransact(
+                code: Int,
+                data: Parcel,
+                reply: Parcel?,
+                flags: Int,
+            ): Boolean {
+                if (Utilities.ATLEAST_CINNAMON_BUN && code == TRANSACTION_HOME_VISIBILITY) {
+                    // Android 17.0 sends (isVisible, keyguardGoingAwayOrWaking, behindDesktop).
+                    // Android 17.2 (CP4A) appends skipHomeRevealAnimation.
+                    data.enforceInterface(IHomeTransitionListener.DESCRIPTOR)
+                    val isVisible = data.readBoolean()
+                    data.readBoolean()
+                    data.readBoolean()
+                    if (CinnamonBunCompat.isAtLeastCinnamonBun2()) {
+                        data.readBoolean()
+                    }
+                    onHomeVisibilityChanged(isVisible)
+                    return true
+                }
+                return super.onTransact(code, data, reply, flags)
+            }
+
+            override fun onHomeVisibilityChanged(isVisible: Boolean) {
+                Utilities.postAsyncCallback(Executors.MAIN_EXECUTOR.handler) {
+                    isHomeVisible = isVisible
+                    val copiedListeners = listeners.toSet()
+                    copiedListeners.forEach { it.onHomeVisibilityChanged(isVisible) }
+                }
+            }
+
+            override fun onDisplayInsetsChanged(insetsState: InsetsState) {
+                val displayFrame = insetsState.displayFrame
+                val bottomInset =
+                    if (Utilities.ATLEAST_BAKLAVA_1) {
+                        insetsState
+                            .calculateInsets(
+                                displayFrame,
+                                displayFrame,
+                                WindowInsets.Type.navigationBars(),
+                                false,
+                            )
+                            .bottom
+                    } else {
+                        runCatching {
+                            val method = legacyCalculateInsetsMethod ?: return@runCatching 0
+                            val insets = method.invoke(
+                                insetsState,
+                                displayFrame,
+                                WindowInsets.Type.navigationBars(),
+                                false,
+                            ) as? android.graphics.Insets
+                            insets?.bottom ?: 0
+                        }.onFailure {
+                            Log.w(TAG, "Failed legacy InsetsState.calculateInsets", it)
+                        }.getOrDefault(0)
+                    }
+                navbarInsetPosition = displayFrame.bottom - bottomInset
+            }
+        }
+
     interface VisibilityChangeListener {
         fun onHomeVisibilityChanged(isVisible: Boolean)
     }
@@ -135,7 +140,7 @@ class HomeVisibilityState {
         private const val TAG = "HomeVisibilityState"
 
         // IBinder.FIRST_CALL_TRANSACTION + 0. The generated constant is package-private.
-        private const val TRANSACTION_HOME_VISIBILITY = IBinder.FIRST_CALL_TRANSACTION
+        internal const val TRANSACTION_HOME_VISIBILITY = IBinder.FIRST_CALL_TRANSACTION
 
         private val legacyCalculateInsetsMethod by lazy {
             runCatching {

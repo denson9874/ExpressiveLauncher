@@ -23,11 +23,14 @@ import static android.view.Display.INVALID_DISPLAY;
 import android.annotation.IntDef;
 import android.app.ActivityManager.RecentTaskInfo;
 import android.app.TaskInfo;
+import android.os.Build;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.util.SparseArray;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.wm.shell.shared.split.SplitBounds;
 
@@ -35,9 +38,11 @@ import kotlin.collections.CollectionsKt;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /**
@@ -104,6 +109,48 @@ public class GroupedTaskInfo implements Parcelable {
     protected final int[] mMinimizedTaskIds;
 
     /**
+     * Android 17.2 (`Build.VERSION_CODES_FULL.CINNAMON_BUN_2`), where `GroupedTaskInfo` appended
+     * `mTaskExtras` to its parcel wire format.
+     */
+    public static final int CINNAMON_BUN_2_SDK_INT_FULL = 3700002;
+
+    private static final BooleanSupplier DEFAULT_HAS_TASK_EXTRAS_WIRE_FORMAT =
+            GroupedTaskInfo::isAtLeastCinnamonBun2;
+    private static volatile BooleanSupplier sHasTaskExtrasWireFormat =
+            DEFAULT_HAS_TASK_EXTRAS_WIRE_FORMAT;
+
+    /**
+     * Overrides the wire-format version predicate for unit testing both Android 17.0 (`CP2A`, no
+     * trailing `mTaskExtras`) and Android 17.2 (`CP4A`, trailing `mTaskExtras`). Pass `null` to
+     * restore the default runtime SDK check.
+     */
+    @VisibleForTesting
+    public static void setTaskExtrasWireFormatPredicateForTesting(
+            @Nullable BooleanSupplier predicate) {
+        sHasTaskExtrasWireFormat =
+                predicate != null ? predicate : DEFAULT_HAS_TASK_EXTRAS_WIRE_FORMAT;
+    }
+
+    /**
+     * Returns whether `GroupedTaskInfo` parcels include the Android 17.2+ trailing `mTaskExtras`
+     * payload.
+     */
+    public static boolean hasTaskExtrasWireFormat() {
+        return sHasTaskExtrasWireFormat.getAsBoolean();
+    }
+
+    private static boolean isAtLeastCinnamonBun2() {
+        if (Build.VERSION.SDK_INT < 37) {
+            return false;
+        }
+        try {
+            return Build.VERSION.SDK_INT_FULL >= CINNAMON_BUN_2_SDK_INT_FULL;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
      * Only set for TYPE_MIXED.
      *
      * The mixed set of task infos in this group.
@@ -112,12 +159,27 @@ public class GroupedTaskInfo implements Parcelable {
     protected final List<GroupedTaskInfo> mGroupedTasks;
 
     /**
+     * Extra information for tasks in this group (present on the Binder wire on Android 17.2+).
+     */
+    @Nullable
+    private final TaskIdToExtraInfo mTaskExtras;
+
+    /**
      * Create new for a stack of fullscreen tasks
      */
     public static GroupedTaskInfo forFullscreenTasks(@NonNull TaskInfo task) {
+        return forFullscreenTasks(task, /* taskExtras = */ null);
+    }
+
+    /**
+     * Create new for a stack of fullscreen tasks with optional per-task extra info.
+     */
+    public static GroupedTaskInfo forFullscreenTasks(@NonNull TaskInfo task,
+            @Nullable SparseArray<ExtraTaskInfo> taskExtras) {
         return new GroupedTaskInfo(/* deskId = */ -1, /* displayId = */ INVALID_DISPLAY,
                 List.of(task), null,
-                TYPE_FULLSCREEN, /* minimizedFreeformTaskIds = */ null);
+                TYPE_FULLSCREEN, /* minimizedFreeformTaskIds = */ null,
+                new TaskIdToExtraInfo(taskExtras != null ? taskExtras : new SparseArray<>()));
     }
 
     /**
@@ -125,9 +187,19 @@ public class GroupedTaskInfo implements Parcelable {
      */
     public static GroupedTaskInfo forSplitTasks(@NonNull TaskInfo task1,
             @NonNull TaskInfo task2, @Nullable SplitBounds splitBounds) {
+        return forSplitTasks(task1, task2, splitBounds, /* taskExtras = */ null);
+    }
+
+    /**
+     * Create new for a pair of tasks in split screen with optional per-task extra info.
+     */
+    public static GroupedTaskInfo forSplitTasks(@NonNull TaskInfo task1,
+            @NonNull TaskInfo task2, @Nullable SplitBounds splitBounds,
+            @Nullable SparseArray<ExtraTaskInfo> taskExtras) {
         return new GroupedTaskInfo(/* deskId = */ -1, /* displayId = */ INVALID_DISPLAY,
                 List.of(task1, task2),
-                splitBounds, TYPE_SPLIT, /* minimizedFreeformTaskIds = */ null);
+                splitBounds, TYPE_SPLIT, /* minimizedFreeformTaskIds = */ null,
+                new TaskIdToExtraInfo(taskExtras != null ? taskExtras : new SparseArray<>()));
     }
 
     /**
@@ -138,9 +210,24 @@ public class GroupedTaskInfo implements Parcelable {
             int deskDisplayId,
             @NonNull List<TaskInfo> tasks,
             @NonNull Set<Integer> minimizedFreeformTaskIds) {
+        return forDeskTasks(deskId, deskDisplayId, tasks, minimizedFreeformTaskIds,
+                /* taskExtras = */ null);
+    }
+
+    /**
+     * Create new for a group of freeform tasks that belong to a single desk with optional per-task
+     * extra info.
+     */
+    public static GroupedTaskInfo forDeskTasks(
+            int deskId,
+            int deskDisplayId,
+            @NonNull List<TaskInfo> tasks,
+            @NonNull Set<Integer> minimizedFreeformTaskIds,
+            @Nullable SparseArray<ExtraTaskInfo> taskExtras) {
         return new GroupedTaskInfo(deskId, deskDisplayId, tasks, /* splitBounds = */ null,
                 TYPE_DESK,
-                minimizedFreeformTaskIds.stream().mapToInt(i -> i).toArray());
+                minimizedFreeformTaskIds.stream().mapToInt(i -> i).toArray(),
+                new TaskIdToExtraInfo(taskExtras != null ? taskExtras : new SparseArray<>()));
     }
 
     /**
@@ -163,7 +250,8 @@ public class GroupedTaskInfo implements Parcelable {
             @NonNull List<TaskInfo> tasks,
             @Nullable SplitBounds splitBounds,
             @GroupType int type,
-            @Nullable int[] minimizedFreeformTaskIds) {
+            @Nullable int[] minimizedFreeformTaskIds,
+            @NonNull TaskIdToExtraInfo taskExtras) {
         mDeskId = deskId;
         mDeskDisplayId = deskDisplayId;
         mTasks = tasks;
@@ -171,7 +259,9 @@ public class GroupedTaskInfo implements Parcelable {
         mSplitBounds = splitBounds;
         mType = type;
         mMinimizedTaskIds = minimizedFreeformTaskIds;
+        mTaskExtras = taskExtras;
         ensureAllMinimizedIdsPresent(tasks, minimizedFreeformTaskIds);
+        ensureAllExtrasTaskIdsPresent(tasks, taskExtras);
     }
 
     private GroupedTaskInfo(@NonNull List<GroupedTaskInfo> groupedTasks) {
@@ -182,6 +272,7 @@ public class GroupedTaskInfo implements Parcelable {
         mSplitBounds = null;
         mType = TYPE_MIXED;
         mMinimizedTaskIds = null;
+        mTaskExtras = new TaskIdToExtraInfo(new SparseArray<>());
     }
 
     private void ensureAllMinimizedIdsPresent(
@@ -193,6 +284,15 @@ public class GroupedTaskInfo implements Parcelable {
         if (!Arrays.stream(minimizedFreeformTaskIds).allMatch(
                 taskId -> tasks.stream().anyMatch(task -> task.taskId == taskId))) {
             throw new IllegalArgumentException("Minimized task IDs contain non-existent Task ID.");
+        }
+    }
+
+    private void ensureAllExtrasTaskIdsPresent(
+            @NonNull List<TaskInfo> tasks,
+            @NonNull TaskIdToExtraInfo taskExtras) {
+        Set<Integer> taskIdSet = new HashSet<>(CollectionsKt.map(tasks, t -> t.taskId));
+        if (!taskIdSet.containsAll(taskExtras.getTaskIds())) {
+            throw new IllegalArgumentException("Task extras contain non-existent Task ID.");
         }
     }
 
@@ -208,6 +308,11 @@ public class GroupedTaskInfo implements Parcelable {
         mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
         mType = parcel.readInt();
         mMinimizedTaskIds = parcel.createIntArray();
+        if (hasTaskExtrasWireFormat()) {
+            mTaskExtras = parcel.readTypedObject(TaskIdToExtraInfo.CREATOR);
+        } else {
+            mTaskExtras = new TaskIdToExtraInfo(new SparseArray<>());
+        }
     }
 
     /**
@@ -270,6 +375,39 @@ public class GroupedTaskInfo implements Parcelable {
         } else {
             return mTasks;
         }
+    }
+
+    /**
+     * Returns the extra information for the task with the given {@code taskId} in this group.
+     *
+     * @param taskId The ID of the task to look up.
+     * @return The extra information for the task, or {@code null} if no extra info exists for the
+     *         task or the group.
+     */
+    @Nullable
+    public ExtraTaskInfo getExtraInfoById(int taskId) {
+        if (mType == TYPE_MIXED) {
+            if (mGroupedTasks == null) {
+                return null;
+            }
+            for (int i = 0; i < mGroupedTasks.size(); i++) {
+                ExtraTaskInfo info = mGroupedTasks.get(i).getExtraInfoById(taskId);
+                if (info != null) {
+                    return info;
+                }
+            }
+            return null;
+        }
+        return mTaskExtras != null ? mTaskExtras.getInfo().get(taskId) : null;
+    }
+
+    /**
+     * Returns the raw {@link TaskIdToExtraInfo} wrapper for this group, or {@code null} if the
+     * remote sender explicitly wrote a null {@code mTaskExtras} object.
+     */
+    @Nullable
+    public TaskIdToExtraInfo getTaskExtras() {
+        return mTaskExtras;
     }
 
     /**
@@ -353,13 +491,14 @@ public class GroupedTaskInfo implements Parcelable {
                 && Objects.equals(mTasks, other.mTasks)
                 && Objects.equals(mGroupedTasks, other.mGroupedTasks)
                 && Objects.equals(mSplitBounds, other.mSplitBounds)
-                && Arrays.equals(mMinimizedTaskIds, other.mMinimizedTaskIds);
+                && Arrays.equals(mMinimizedTaskIds, other.mMinimizedTaskIds)
+                && Objects.equals(mTaskExtras, other.mTaskExtras);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(mDeskId, mDeskDisplayId, mType, mTasks, mGroupedTasks, mSplitBounds,
-                Arrays.hashCode(mMinimizedTaskIds));
+                Arrays.hashCode(mMinimizedTaskIds), mTaskExtras);
     }
 
     @Override
@@ -380,6 +519,7 @@ public class GroupedTaskInfo implements Parcelable {
             }
             taskString.append(", Type=" + typeToString(mType));
             taskString.append(", Minimized Task IDs=" + Arrays.toString(mMinimizedTaskIds));
+            taskString.append(", Task Extras=" + (mTaskExtras != null ? mTaskExtras.getInfo() : "null"));
         }
         return taskString.toString();
     }
@@ -388,8 +528,8 @@ public class GroupedTaskInfo implements Parcelable {
         if (taskInfo == null) {
             return null;
         }
-        final boolean isExcluded = (taskInfo.baseIntent.getFlags()
-                & FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0;
+        final boolean isExcluded = taskInfo.baseIntent != null
+                && (taskInfo.baseIntent.getFlags() & FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0;
         return "id=" + taskInfo.taskId
                 + " winMode=" + windowingModeToString(taskInfo.getWindowingMode())
                 + " visReq=" + taskInfo.isVisibleRequested
@@ -416,6 +556,9 @@ public class GroupedTaskInfo implements Parcelable {
         parcel.writeTypedObject(mSplitBounds, flags);
         parcel.writeInt(mType);
         parcel.writeIntArray(mMinimizedTaskIds);
+        if (hasTaskExtrasWireFormat()) {
+            parcel.writeTypedObject(mTaskExtras, flags);
+        }
     }
 
     @Override

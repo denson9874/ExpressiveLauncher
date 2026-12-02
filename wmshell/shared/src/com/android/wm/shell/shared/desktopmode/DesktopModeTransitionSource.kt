@@ -45,7 +45,13 @@ enum class DesktopModeTransitionSource : Parcelable {
         val CREATOR =
             object : Parcelable.Creator<DesktopModeTransitionSource> {
                 override fun createFromParcel(parcel: Parcel): DesktopModeTransitionSource =
-                    parcel.readString()?.let { valueOf(it) } ?: UNKNOWN
+                    parcel.readString()?.let { name ->
+                        try {
+                            valueOf(name)
+                        } catch (_: IllegalArgumentException) {
+                            UNKNOWN
+                        }
+                    } ?: UNKNOWN
 
                 override fun newArray(size: Int) = arrayOfNulls<DesktopModeTransitionSource>(size)
             }

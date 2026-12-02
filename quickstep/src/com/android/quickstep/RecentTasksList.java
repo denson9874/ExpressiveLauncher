@@ -28,10 +28,15 @@ import android.app.TaskInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ParceledListSlice;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.Parcel;
 import android.os.Process;
 import android.os.RemoteException;
+import android.util.Log;
 import android.util.SparseBooleanArray;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
@@ -65,11 +70,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import app.lawnchair.LawnchairApp;
+import app.lawnchair.compat.CinnamonBunCompat;
 import app.lawnchair.compat.LawnchairQuickstepCompat;
 import app.lawnchair.flags.DesktopFlagsCompat;
 
@@ -78,6 +85,7 @@ import app.lawnchair.flags.DesktopFlagsCompat;
  */
 public class RecentTasksList {
 
+    private static final String TAG = "RecentTasksList";
     private static final TaskLoadResult INVALID_RESULT = new TaskLoadResult(-1, false, 0);
 
     private final Context mContext;
@@ -110,53 +118,9 @@ public class RecentTasksList {
         mSysUiProxy = sysUiProxy;
         if (LawnchairApp.isRecentsEnabled()) {
             if (LawnchairQuickstepCompat.ATLEAST_U) {
-                final IRecentTasksListener recentTasksListener = new IRecentTasksListener.Stub() {
-                    @Override
-                    public void onRecentTasksChanged() throws RemoteException {
-                        mMainThreadExecutor.execute(RecentTasksList.this::onRecentTasksChanged);
-                    }
-
-                    @Override
-                    public void onRunningTaskAppeared(RunningTaskInfo taskInfo) {
-                        mMainThreadExecutor.execute(() -> {
-                            RecentTasksList.this.onRunningTaskAppeared(taskInfo);
-                        });
-                    }
-
-                    @Override
-                    public void onRunningTaskVanished(RunningTaskInfo taskInfo) {
-                        mMainThreadExecutor.execute(() -> {
-                            RecentTasksList.this.onRunningTaskVanished(taskInfo);
-                        });
-                    }
-
-                    @Override
-                    public void onRunningTaskChanged(RunningTaskInfo taskInfo) {
-                        mMainThreadExecutor.execute(() -> {
-                            RecentTasksList.this.onRunningTaskChanged(taskInfo);
-                        });
-                    }
-
-                    @Override
-                    public void onTaskMovedToFront(GroupedTaskInfo taskToFront) {
-                        mMainThreadExecutor.execute(() -> {
-                            topTaskTracker.handleTaskMovedToFront(
-                                taskToFront.getBaseGroupedTask().getTaskInfo1());
-                        });
-                    }
-
-                    @Override
-                    public void onTaskInfoChanged(RunningTaskInfo taskInfo) {
-                        mMainThreadExecutor.execute(() -> topTaskTracker.onTaskChanged(taskInfo));
-                    }
-
-                    @Override
-                    public void onVisibleTasksChanged(GroupedTaskInfo[] visibleTasks) {
-                        mMainThreadExecutor.execute(() -> {
-                            topTaskTracker.onVisibleTasksChanged(visibleTasks);
-                        });
-                    }
-            };
+                final IRecentTasksListener recentTasksListener =
+                        createRecentTasksListener(
+                                topTaskTracker, CinnamonBunCompat::isAtLeastCinnamonBun2);
 
                 mSysUiProxy.registerRecentTasksListener(recentTasksListener);
                 tracker.addCloseable(
@@ -198,6 +162,216 @@ public class RecentTasksList {
         // onRunningTaskVanished for tasks not included in the returned list. These cases will be
         // addressed when the tasks are added to/removed from mRunningTasks.
         initRunningTasks(mSysUiProxy.getRunningTasks(Integer.MAX_VALUE));
+    }
+
+    @VisibleForTesting
+    CompatRecentTasksListenerStub createRecentTasksListener(
+            TopTaskTracker topTaskTracker,
+            BooleanSupplier useCinnamonBun2WireFormat) {
+        return new CompatRecentTasksListenerStub(useCinnamonBun2WireFormat) {
+            @Override
+            public void onRecentTasksChanged() throws RemoteException {
+                mMainThreadExecutor.execute(RecentTasksList.this::onRecentTasksChanged);
+            }
+
+            @Override
+            public void onRunningTaskAppeared(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
+                mMainThreadExecutor.execute(() -> {
+                    RecentTasksList.this.onRunningTaskAppeared(taskInfo);
+                });
+            }
+
+            @Override
+            public void onRunningTaskVanished(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
+                mMainThreadExecutor.execute(() -> {
+                    RecentTasksList.this.onRunningTaskVanished(taskInfo);
+                });
+            }
+
+            @Override
+            public void onRunningTaskChanged(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
+                mMainThreadExecutor.execute(() -> {
+                    RecentTasksList.this.onRunningTaskChanged(taskInfo);
+                });
+            }
+
+            @Override
+            public void onTaskMovedToFront(GroupedTaskInfo taskToFront) {
+                if (taskToFront == null) {
+                    return;
+                }
+                final TaskInfo baseTaskInfo = taskToFront.getBaseGroupedTask().getTaskInfo1();
+                if (baseTaskInfo == null) {
+                    return;
+                }
+                mMainThreadExecutor.execute(() -> {
+                    topTaskTracker.handleTaskMovedToFront(baseTaskInfo);
+                });
+            }
+
+            @Override
+            public void onTaskInfoChanged(RunningTaskInfo taskInfo) {
+                if (taskInfo == null) {
+                    return;
+                }
+                mMainThreadExecutor.execute(() -> topTaskTracker.onTaskChanged(taskInfo));
+            }
+
+            @Override
+            public void onVisibleTasksChanged(GroupedTaskInfo[] visibleTasks) {
+                if (visibleTasks == null) {
+                    return;
+                }
+                final GroupedTaskInfo[] nonNullTasks = filterNonNullGroupedTasks(visibleTasks);
+                mMainThreadExecutor.execute(() -> {
+                    topTaskTracker.onVisibleTasksChanged(nonNullTasks);
+                });
+            }
+        };
+    }
+
+    private static GroupedTaskInfo[] filterNonNullGroupedTasks(GroupedTaskInfo[] visibleTasks) {
+        boolean hasNull = false;
+        for (GroupedTaskInfo task : visibleTasks) {
+            if (task == null) {
+                hasNull = true;
+                break;
+            }
+        }
+        if (!hasNull) {
+            return visibleTasks;
+        }
+        ArrayList<GroupedTaskInfo> filtered = new ArrayList<>(visibleTasks.length);
+        for (GroupedTaskInfo task : visibleTasks) {
+            if (task != null) {
+                filtered.add(task);
+            }
+        }
+        return filtered.toArray(new GroupedTaskInfo[0]);
+    }
+
+    /**
+     * {@link IRecentTasksListener.Stub} compatibility subclass supporting both Android 14–17.0
+     * ({@code CP2A}, {@code SDK_INT_FULL < 3700002}) and Android 17.2 ({@code CP4A},
+     * {@code SDK_INT_FULL >= 3700002}) Binder wire formats.
+     *
+     * <p>In Android 17.2 ({@code android-17.0.0_r2}), {@code IRecentTasksListener} added an
+     * {@code int updatedFlags} argument to tx 1 ({@code onRecentTasksChanged}) and inserted
+     * {@code onTaskMinimized(RunningTaskInfo)} at tx 6, shifting {@code onTaskInfoChanged}
+     * (6 -> 7) and {@code onVisibleTasksChanged} (7 -> 8).
+     */
+    @VisibleForTesting
+    public abstract static class CompatRecentTasksListenerStub extends IRecentTasksListener.Stub {
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_RECENT_TASKS_CHANGED =
+                IBinder.FIRST_CALL_TRANSACTION + 0;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_RUNNING_TASK_APPEARED =
+                IBinder.FIRST_CALL_TRANSACTION + 1;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_RUNNING_TASK_VANISHED =
+                IBinder.FIRST_CALL_TRANSACTION + 2;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_RUNNING_TASK_CHANGED =
+                IBinder.FIRST_CALL_TRANSACTION + 3;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_TASK_MOVED_TO_FRONT =
+                IBinder.FIRST_CALL_TRANSACTION + 4;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_TASK_MINIMIZED_R2 =
+                IBinder.FIRST_CALL_TRANSACTION + 5;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_TASK_INFO_CHANGED_R2 =
+                IBinder.FIRST_CALL_TRANSACTION + 6;
+        @VisibleForTesting
+        public static final int TRANSACTION_ON_VISIBLE_TASKS_CHANGED_R2 =
+                IBinder.FIRST_CALL_TRANSACTION + 7;
+
+        private final BooleanSupplier mUseCinnamonBun2WireFormat;
+
+        protected CompatRecentTasksListenerStub() {
+            this(CinnamonBunCompat::isAtLeastCinnamonBun2);
+        }
+
+        @VisibleForTesting
+        protected CompatRecentTasksListenerStub(
+                @NonNull BooleanSupplier useCinnamonBun2WireFormat) {
+            mUseCinnamonBun2WireFormat = Objects.requireNonNull(useCinnamonBun2WireFormat);
+        }
+
+        /**
+         * Android 17.2+ variant of {@link #onRecentTasksChanged()} carrying bitwise change flags.
+         * Defaults to forwarding to {@link #onRecentTasksChanged()}.
+         */
+        public void onRecentTasksChanged(int updatedFlags) throws RemoteException {
+            onRecentTasksChanged();
+        }
+
+        /**
+         * Android 17.2+ callback inserted at tx 6 (temporary AOSP workaround for home behind
+         * desktop). Consumed cleanly and ignored by default.
+         */
+        public void onTaskMinimized(@Nullable RunningTaskInfo taskInfo) throws RemoteException {
+            if (taskInfo != null && Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "Ignoring onTaskMinimized for taskId=" + taskInfo.taskId);
+            }
+        }
+
+        private static void enforceNoDataAvailCompat(Parcel data) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                data.enforceNoDataAvail();
+            }
+        }
+
+        @Override
+        public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+                throws RemoteException {
+            if (mUseCinnamonBun2WireFormat.getAsBoolean()) {
+                switch (code) {
+                    case TRANSACTION_ON_RECENT_TASKS_CHANGED: {
+                        data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
+                        int updatedFlags = data.readInt();
+                        enforceNoDataAvailCompat(data);
+                        onRecentTasksChanged(updatedFlags);
+                        return true;
+                    }
+                    case TRANSACTION_ON_TASK_MINIMIZED_R2: {
+                        data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
+                        RunningTaskInfo taskInfo = data.readTypedObject(RunningTaskInfo.CREATOR);
+                        enforceNoDataAvailCompat(data);
+                        onTaskMinimized(taskInfo);
+                        return true;
+                    }
+                    case TRANSACTION_ON_TASK_INFO_CHANGED_R2: {
+                        data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
+                        RunningTaskInfo taskInfo = data.readTypedObject(RunningTaskInfo.CREATOR);
+                        enforceNoDataAvailCompat(data);
+                        onTaskInfoChanged(taskInfo);
+                        return true;
+                    }
+                    case TRANSACTION_ON_VISIBLE_TASKS_CHANGED_R2: {
+                        data.enforceInterface(IRecentTasksListener.DESCRIPTOR);
+                        GroupedTaskInfo[] visibleTasks =
+                                data.createTypedArray(GroupedTaskInfo.CREATOR);
+                        enforceNoDataAvailCompat(data);
+                        onVisibleTasksChanged(visibleTasks);
+                        return true;
+                    }
+                    default:
+                        break;
+                }
+            }
+            return super.onTransact(code, data, reply, flags);
+        }
     }
 
     @VisibleForTesting

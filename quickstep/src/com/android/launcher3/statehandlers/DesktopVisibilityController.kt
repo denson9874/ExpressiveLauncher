@@ -17,6 +17,7 @@ package com.android.launcher3.statehandlers
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Debug
 import android.os.IBinder
 import android.os.Parcel
@@ -25,6 +26,7 @@ import android.util.Slog
 import android.util.SparseArray
 import android.view.Display.DEFAULT_DISPLAY
 import androidx.core.util.forEach
+import app.lawnchair.compat.CinnamonBunCompat
 import com.android.internal.util.LatencyTracker
 import com.android.launcher3.LauncherState
 import com.android.launcher3.Utilities
@@ -663,6 +665,9 @@ constructor(
         pw.println("$prefix\tcontext=$context")
     }
 
+    internal fun createDesktopTaskListenerForTesting(): Stub =
+        DesktopTaskListenerImpl(this, context)
+
     /**
      * Wrapper for the IDesktopTaskListener stub to prevent lingering references to the launcher
      * activity via the controller.
@@ -699,12 +704,35 @@ constructor(
                         val taskId = data.readInt()
                         val targetDisplayId = data.readInt()
                         val deskId = data.readInt()
-                        data.enforceNoDataAvail()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            data.enforceNoDataAvail()
+                        }
                         if (DEBUG) {
                             Log.d(
                                 TAG,
                                 "onTaskAppearingInDeskWithOverviewShowing taskId=$taskId " +
                                     "displayId=$targetDisplayId deskId=$deskId",
+                            )
+                        }
+                        return true
+                    }
+                    TRANSACTION_ON_DEFAULT_DESK_CHANGED -> {
+                        if (!CinnamonBunCompat.isAtLeastCinnamonBun2()) {
+                            return super.onTransact(code, data, reply, flags)
+                        }
+                        // Android 17.2 (CP4A) added onDefaultDeskChanged(int, int, int).
+                        data.enforceInterface(IDesktopTaskListener.DESCRIPTOR)
+                        val targetDisplayId = data.readInt()
+                        val newDefaultDesk = data.readInt()
+                        val oldDefaultDesk = data.readInt()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            data.enforceNoDataAvail()
+                        }
+                        if (DEBUG) {
+                            Log.d(
+                                TAG,
+                                "onDefaultDeskChanged displayId=$targetDisplayId " +
+                                    "newDefaultDesk=$newDefaultDesk oldDefaultDesk=$oldDefaultDesk",
                             )
                         }
                         return true
@@ -861,5 +889,7 @@ constructor(
             IBinder.FIRST_CALL_TRANSACTION + 3
         internal const val TRANSACTION_ON_TASK_APPEARING_IN_DESK_WITH_OVERVIEW_SHOWING =
             IBinder.FIRST_CALL_TRANSACTION + 10
+        internal const val TRANSACTION_ON_DEFAULT_DESK_CHANGED =
+            IBinder.FIRST_CALL_TRANSACTION + 11
     }
 }
