@@ -298,6 +298,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         // {@link #onAnimationEnd} before B reads new UI state from {@link #onAnimationStart}.
         a.addListener(new AnimatorListenerAdapter() {
             private CellLayout mCellLayout;
+            private ShortcutAndWidgetContainer mShortcutsAndWidgets;
 
             private boolean mFolderClipChildren;
             private boolean mFolderClipToPadding;
@@ -305,24 +306,43 @@ public class FolderAnimationManager implements FolderAnimationCreator {
             private boolean mContentClipToPadding;
             private boolean mCellLayoutClipChildren;
             private boolean mCellLayoutClipPadding;
+            private boolean mShortcutsClipChildren;
+            private boolean mShortcutsClipToPadding;
+            private boolean mShortcutsClipToOutline;
 
             @Override
             public void onAnimationStart(Animator animator) {
                 super.onAnimationStart(animator);
                 mCellLayout = mContent.getCurrentCellLayout();
+                mShortcutsAndWidgets = mCellLayout != null
+                        ? mCellLayout.getShortcutsAndWidgets() : null;
                 mFolderClipChildren = mFolder.getClipChildren();
                 mFolderClipToPadding = mFolder.getClipToPadding();
                 mContentClipChildren = mContent.getClipChildren();
                 mContentClipToPadding = mContent.getClipToPadding();
-                mCellLayoutClipChildren = mCellLayout.getClipChildren();
-                mCellLayoutClipPadding = mCellLayout.getClipToPadding();
+                if (mCellLayout != null) {
+                    mCellLayoutClipChildren = mCellLayout.getClipChildren();
+                    mCellLayoutClipPadding = mCellLayout.getClipToPadding();
+                }
+                if (mShortcutsAndWidgets != null) {
+                    mShortcutsClipChildren = mShortcutsAndWidgets.getClipChildren();
+                    mShortcutsClipToPadding = mShortcutsAndWidgets.getClipToPadding();
+                    mShortcutsClipToOutline = mShortcutsAndWidgets.getClipToOutline();
+                }
 
                 mFolder.setClipChildren(false);
                 mFolder.setClipToPadding(false);
                 mContent.setClipChildren(false);
                 mContent.setClipToPadding(false);
-                mCellLayout.setClipChildren(false);
-                mCellLayout.setClipToPadding(false);
+                if (mCellLayout != null) {
+                    mCellLayout.setClipChildren(false);
+                    mCellLayout.setClipToPadding(false);
+                }
+                if (mShortcutsAndWidgets != null) {
+                    mShortcutsAndWidgets.setClipChildren(false);
+                    mShortcutsAndWidgets.setClipToPadding(false);
+                    mShortcutsAndWidgets.setClipToOutline(false);
+                }
             }
 
             @Override
@@ -342,8 +362,15 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 mFolder.setClipToPadding(mFolderClipToPadding);
                 mContent.setClipChildren(mContentClipChildren);
                 mContent.setClipToPadding(mContentClipToPadding);
-                mCellLayout.setClipChildren(mCellLayoutClipChildren);
-                mCellLayout.setClipToPadding(mCellLayoutClipPadding);
+                if (mCellLayout != null) {
+                    mCellLayout.setClipChildren(mCellLayoutClipChildren);
+                    mCellLayout.setClipToPadding(mCellLayoutClipPadding);
+                }
+                if (mShortcutsAndWidgets != null) {
+                    mShortcutsAndWidgets.setClipChildren(mShortcutsClipChildren);
+                    mShortcutsAndWidgets.setClipToPadding(mShortcutsClipToPadding);
+                    mShortcutsAndWidgets.setClipToOutline(mShortcutsClipToOutline);
+                }
             }
         });
 

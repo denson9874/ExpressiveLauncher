@@ -194,21 +194,26 @@ class CustomIconPack(context: Context, packPackageName: String) : IconPack(conte
             res = context.packageManager.getResourcesForApplication(packPackageName)
             @SuppressLint("DiscouragedApi")
             val resourceId = res.getIdentifier(name, "xml", packPackageName)
-            return if (0 != resourceId) {
+            if (0 != resourceId) {
                 val parser = context.packageManager.getXml(packPackageName, resourceId, null)
                     ?: return null
-                XmlSource(parser, parser::close)
-            } else {
-                val factory = XmlPullParserFactory.newInstance()
-                val parser = factory.newPullParser()
-                val input = res.assets.open("$name.xml")
-                try {
-                    parser.setInput(input, Xml.Encoding.UTF_8.toString())
-                    XmlSource(parser, input::close)
-                } catch (throwable: Throwable) {
-                    input.close()
-                    throw throwable
-                }
+                return XmlSource(parser, parser::close)
+            }
+            val factory = XmlPullParserFactory.newInstance()
+            val parser = factory.newPullParser()
+            val input = try {
+                res.assets.open("$name.xml")
+            } catch (_: IOException) {
+                @SuppressLint("DiscouragedApi")
+                val rawId = res.getIdentifier(name, "raw", packPackageName)
+                if (rawId != 0) res.openRawResource(rawId) else return null
+            }
+            return try {
+                parser.setInput(input, Xml.Encoding.UTF_8.toString())
+                XmlSource(parser, input::close)
+            } catch (throwable: Throwable) {
+                input.close()
+                throw throwable
             }
         } catch (_: PackageManager.NameNotFoundException) {
         } catch (_: IOException) {

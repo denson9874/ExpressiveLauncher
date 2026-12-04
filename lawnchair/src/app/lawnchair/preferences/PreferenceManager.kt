@@ -33,12 +33,12 @@ import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
+import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.model.DeviceGridState
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.DisplayController
-import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SafeCloseable
 import com.android.quickstep.RecentsModel
 import com.google.android.msdl.data.model.FeedbackLevel
@@ -63,10 +63,10 @@ class PreferenceManager(
     private val mRecentsModel get() = RecentsModel.INSTANCE.get(context)
     private val reloadIcons: () -> Unit = {
         mRecentsModel.onThemeChanged()
-        Executors.MODEL_EXECUTOR.execute {
-            LauncherAppState.INSTANCE.get(context).iconCache.clearMemoryCache()
-            LauncherAppState.INSTANCE.get(context).model.reloadIfActive()
-        }
+        LauncherIcons.clearPool(context)
+        val appState = LauncherAppState.INSTANCE.get(context)
+        appState.iconCache.updateIconParams(idp.fillResIconDpi, idp.iconBitmapSize)
+        appState.model.reloadIfActive()
     }
     private val reloadGrid: () -> Unit = { idp.onPreferencesChanged(context) }
 
@@ -87,6 +87,7 @@ class PreferenceManager(
         defaultIconPackPackage(),
         reloadIcons,
     )
+    val lastSyncedThemeEngineIconPack = StringPref("pref_lastSyncedThemeEngineIconPack", "\u0000")
     val themedIconPackPackage = StringPref("pref_themedIconPackPackage", "", reloadIcons)
     val allowRotation = BoolPref("pref_allowRotation", false)
     val wrapAdaptiveIcons = BoolPref("prefs_wrapAdaptive", true)

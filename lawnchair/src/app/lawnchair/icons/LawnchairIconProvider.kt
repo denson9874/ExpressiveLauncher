@@ -18,14 +18,17 @@ import android.content.pm.ComponentInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageItemInfo
 import android.content.res.Resources
+import android.database.ContentObserver
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
 import android.util.ArrayMap
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.lawnchair.data.iconoverride.IconOverrideRepository
@@ -38,16 +41,21 @@ import app.lawnchair.util.Constants.LAWNICONS_PACKAGE_NAME
 import app.lawnchair.util.MultiSafeCloseable
 import app.lawnchair.util.isPackageInstalled
 import app.lawnchair.util.requireSystemService
+import com.android.launcher3.InvariantDeviceProfile
+import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.icons.ClockDrawableWrapper
 import com.android.launcher3.icons.LauncherIconProvider
+import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.util.ComponentKey
+import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SafeCloseable
 import java.util.concurrent.CopyOnWriteArraySet
 import javax.inject.Inject
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
 @LauncherAppSingleton
@@ -73,6 +81,9 @@ class LawnchairIconProvider @Inject constructor(
         get() = themedIconSourcePackage(iconPackPref.get(), themedIconSourcePref.get())
 
     private val themeMapCache = ThemedIconMapCache<ThemeData>()
+    private val themeEngineObserverLock = Any()
+    private var themeEngineObserver: ThemeEngineIconPackObserver? = null
+    private var themeEngineObserverRefs = 0
 
     val themeMap: Map<String, ThemeData>
         get() = themeMapCache.get(themedIconsEnabled, themedSourcePackage, ::loadThemedIconMap)
@@ -269,6 +280,28 @@ class LawnchairIconProvider @Inject constructor(
             add(super.registerIconChangeListener(callback, handler))
             add(IconPackChangeReceiver(context, handler, callback))
             add(LawniconsChangeReceiver(context, handler))
+            add(acquireThemeEngineIconPackObserver(handler))
+        }
+    }
+
+    private fun acquireThemeEngineIconPackObserver(handler: Handler): SafeCloseable {
+        synchronized(themeEngineObserverLock) {
+            if (themeEngineObserver == null) {
+                themeEngineObserver = ThemeEngineIconPackObserver(context, handler)
+            }
+            themeEngineObserverRefs++
+        }
+        var released = false
+        return SafeCloseable {
+            synchronized(themeEngineObserverLock) {
+                if (released) return@SafeCloseable
+                released = true
+                themeEngineObserverRefs = (themeEngineObserverRefs - 1).coerceAtLeast(0)
+                if (themeEngineObserverRefs == 0) {
+                    themeEngineObserver?.close()
+                    themeEngineObserver = null
+                }
+            }
         }
     }
 
@@ -286,19 +319,25 @@ class LawnchairIconProvider @Inject constructor(
         private var iconState = themeManager.iconState
         private val iconPackPref = PreferenceManager.getInstance(context).iconPackPackage
         private val themedIconPackPref = PreferenceManager.getInstance(context).themedIconPackPackage
+        private var lastIconPack = iconPackPref.get()
+        private var lastThemedIconPack = themedIconPackPref.get()
 
         private val subscription = iconPackPref.subscribeChanges {
             val newState = themeManager.iconState
-            if (iconState != newState) {
+            val newPack = iconPackPref.get()
+            if (iconState != newState || lastIconPack != newPack) {
                 iconState = newState
+                lastIconPack = newPack
                 updateSystemState()
                 recreateCalendarAndClockChangeReceiver()
             }
         }
         private val themedIconSubscription = themedIconPackPref.subscribeChanges {
             val newState = themeManager.iconState
-            if (iconState != newState) {
+            val newThemedPack = themedIconPackPref.get()
+            if (iconState != newState || lastThemedIconPack != newThemedPack) {
                 iconState = newState
+                lastThemedIconPack = newThemedPack
                 updateSystemState()
                 recreateCalendarAndClockChangeReceiver()
             }
@@ -490,8 +529,158 @@ class LawnchairIconProvider @Inject constructor(
         }
     }
 
+    /**
+     * Bridges ExpressiveOS ThemeStore / ThemeEngine app icon pack selections stored in
+     * `Settings.Secure.theme_engine_data` into ExpressiveLauncher's [PreferenceManager.iconPackPackage].
+     */
+    private inner class ThemeEngineIconPackObserver(
+        private val context: Context,
+        private val handler: Handler,
+    ) : SafeCloseable {
+
+        @Volatile
+        private var closed = false
+        private var observerRegistered = false
+        private var receiverRegistered = false
+
+        private val contentObserver = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                // Only apply when themes.icon_pack actually changed; unrelated category writes
+                // (e.g. Wi-Fi or system overlay packs) share theme_engine_data.
+                syncFromThemeEngine(forceApply = false)
+            }
+        }
+
+        private val themeChangedReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val category = intent.getStringExtra(EXTRA_THEME_CATEGORY)
+                if (category == CATEGORY_ICON_PACK) {
+                    syncFromThemeEngine(forceApply = true)
+                } else if (category.isNullOrEmpty()) {
+                    syncFromThemeEngine(forceApply = false)
+                }
+            }
+        }
+
+        init {
+            runCatching {
+                val uri = Settings.Secure.getUriFor(SETTINGS_THEME_ENGINE_DATA)
+                if (uri != null) {
+                    context.contentResolver.registerContentObserver(uri, false, contentObserver)
+                    observerRegistered = true
+                }
+            }.onFailure {
+                Log.w(TAG, "Failed to register ThemeEngine settings observer", it)
+            }
+
+            runCatching {
+                ContextCompat.registerReceiver(
+                    context,
+                    themeChangedReceiver,
+                    IntentFilter(ACTION_THEME_ENGINE_CHANGED),
+                    null,
+                    handler,
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+                receiverRegistered = true
+            }.onFailure {
+                Log.w(TAG, "Failed to register ThemeEngine broadcast receiver", it)
+            }
+
+            // Pick up any icon pack applied while launcher was not running, without
+            // clobbering a local EL3 Settings choice if ThemeEngine has not changed.
+            handler.post { syncFromThemeEngine(forceApply = false) }
+        }
+
+        private fun syncFromThemeEngine(forceApply: Boolean) {
+            if (closed) return
+            val rawJson = runCatching {
+                Settings.Secure.getString(context.contentResolver, SETTINGS_THEME_ENGINE_DATA)
+            }.getOrNull()
+            val desiredPackage = parseThemeEngineIconPackPackage(rawJson) ?: return
+            if (desiredPackage.isNotEmpty() && !context.packageManager.isPackageInstalled(desiredPackage)) {
+                return
+            }
+
+            Executors.MAIN_EXECUTOR.execute {
+                if (closed) return@execute
+                val lastSynced = prefs.lastSyncedThemeEngineIconPack.get()
+                if (!forceApply && lastSynced == THEME_ENGINE_UNSYNCED_SENTINEL &&
+                    desiredPackage.isEmpty()
+                ) {
+                    // First run after upgrade: ThemeEngine has icon_pack disabled, so record
+                    // baseline without wiping the user's existing EL3 icon pack choice.
+                    prefs.lastSyncedThemeEngineIconPack.set("")
+                    return@execute
+                }
+                if (!forceApply && lastSynced == desiredPackage) {
+                    return@execute
+                }
+                prefs.lastSyncedThemeEngineIconPack.set(desiredPackage)
+                if (desiredPackage.isNotEmpty() &&
+                    desiredPackage != LAWNICONS_PACKAGE_NAME &&
+                    prefs.themedIcons.get()
+                ) {
+                    prefs.themedIcons.set(false)
+                }
+                if (prefs.iconPackPackage.get() != desiredPackage) {
+                    prefs.iconPackPackage.set(desiredPackage)
+                } else if (forceApply) {
+                    updateSystemState()
+                    LauncherIcons.clearPool(context)
+                    val idp = InvariantDeviceProfile.INSTANCE.get(context)
+                    val appState = LauncherAppState.INSTANCE.get(context)
+                    appState.iconCache.updateIconParams(idp.fillResIconDpi, idp.iconBitmapSize)
+                    appState.model.reloadIfActive()
+                }
+            }
+        }
+
+        override fun close() {
+            closed = true
+            if (observerRegistered) {
+                runCatching { context.contentResolver.unregisterContentObserver(contentObserver) }
+                observerRegistered = false
+            }
+            if (receiverRegistered) {
+                runCatching { context.unregisterReceiver(themeChangedReceiver) }
+                receiverRegistered = false
+            }
+        }
+    }
+
     companion object {
         const val TAG = "LawnchairIconProvider"
+        private const val SETTINGS_THEME_ENGINE_DATA = "theme_engine_data"
+        private const val ACTION_THEME_ENGINE_CHANGED = "android.intent.action.THEME_ENGINE_CHANGED"
+        private const val EXTRA_THEME_CATEGORY = "theme_category"
+        private const val CATEGORY_ICON_PACK = "icon_pack"
+        private const val THEME_ENGINE_UNSYNCED_SENTINEL = "\u0000"
+
+        /**
+         * Parses `Settings.Secure.theme_engine_data` for the active `themes.icon_pack` entry.
+         *
+         * Returns:
+         * - `null` if no `themes.icon_pack` entry exists or JSON is malformed (do not override EL3).
+         * - `""` if `themes.icon_pack` is explicitly disabled / reset to System Default.
+         * - The icon pack package name if `themes.icon_pack` is enabled with a non-blank package.
+         */
+        @VisibleForTesting
+        internal fun parseThemeEngineIconPackPackage(rawJson: String?): String? {
+            if (rawJson.isNullOrBlank()) return null
+            return try {
+                val root = JSONObject(rawJson)
+                val themes = root.optJSONObject("themes") ?: return null
+                if (!themes.has(CATEGORY_ICON_PACK)) return null
+                val iconPack = themes.optJSONObject(CATEGORY_ICON_PACK) ?: return null
+                val enabled = iconPack.optBoolean("enabled", false)
+                if (!enabled) return ""
+                val pkg = iconPack.optString("packageName", "").trim()
+                if (pkg.isEmpty() || pkg == "null") "" else pkg
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         @Volatile
         private var launcherVisible = false

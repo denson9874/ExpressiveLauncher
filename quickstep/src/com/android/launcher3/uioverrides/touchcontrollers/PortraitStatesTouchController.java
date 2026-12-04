@@ -58,14 +58,18 @@ public class PortraitStatesTouchController extends AbstractStateChangeTouchContr
 
     @Override
     protected boolean canInterceptTouch(MotionEvent ev) {
-        // Lawnchair: Icon Swipe Gestures (For vertical up gestures)
-        if (mLauncher.getWorkspace() != null && mLauncher.getDragLayer() != null) {
+        // Lawnchair: Icon Swipe Gestures & Cover folder swipe-up (in NORMAL state)
+        if (mLauncher.isInState(NORMAL) && mLauncher.getWorkspace() != null
+                && mLauncher.getDragLayer() != null) {
+            if (mLauncher.getWorkspace().isTouchOnCoverFolder(ev.getX(), ev.getY())) {
+                return false;
+            }
             float[] coord = new float[]{ev.getX(), ev.getY()};
             mLauncher.getDragLayer().mapCoordInSelfToDescendant(mLauncher.getWorkspace(), coord);
-                if (mLauncher.getWorkspace()
-                        .isTouchOnIconWithSwipeGesture(coord[0], coord[1], true)) {
-                    return false;
-                }
+            if (mLauncher.getWorkspace()
+                    .isTouchOnIconWithSwipeGesture(coord[0], coord[1], true)) {
+                return false;
+            }
         }
         // If we are swiping to all apps instead of overview, allow it from anywhere.
         boolean interceptAnywhere = mLauncher.isInState(NORMAL);

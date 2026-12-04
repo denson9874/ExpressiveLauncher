@@ -19,6 +19,7 @@ package com.android.launcher3.folder
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import com.android.launcher3.CellLayout
+import com.android.launcher3.ShortcutAndWidgetContainer
 
 class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolean) :
     AnimatorListenerAdapter() {
@@ -29,12 +30,16 @@ class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolea
     // {@link #onAnimationEnd} before B reads new UI state from {@link #onAnimationStart}.
 
     private var cellLayout: CellLayout? = null
+    private var shortcutsAndWidgets: ShortcutAndWidgetContainer? = null
     private var folderClipChildren = false
     private var folderClipToPadding = false
     private var contentClipChildren = false
     private var contentClipToPadding = false
     private var cellLayoutClipChildren = false
     private var cellLayoutClipPadding = false
+    private var shortcutsClipChildren = false
+    private var shortcutsClipToPadding = false
+    private var shortcutsClipToOutline = false
 
     override fun onAnimationStart(animator: Animator) {
         super.onAnimationStart(animator)
@@ -46,6 +51,10 @@ class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolea
             cellLayout = content.currentCellLayout
             cellLayoutClipChildren = cellLayout?.clipChildren ?: false
             cellLayoutClipPadding = cellLayout?.clipToPadding ?: false
+            shortcutsAndWidgets = cellLayout?.shortcutsAndWidgets
+            shortcutsClipChildren = shortcutsAndWidgets?.clipChildren ?: false
+            shortcutsClipToPadding = shortcutsAndWidgets?.clipToPadding ?: false
+            shortcutsClipToOutline = shortcutsAndWidgets?.clipToOutline ?: false
 
             clipChildren = false
             clipToPadding = false
@@ -53,6 +62,9 @@ class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolea
             content.clipToPadding = false
             cellLayout?.clipChildren = false
             cellLayout?.clipToPadding = false
+            shortcutsAndWidgets?.clipChildren = false
+            shortcutsAndWidgets?.clipToPadding = false
+            shortcutsAndWidgets?.clipToOutline = false
         }
     }
 
@@ -77,6 +89,9 @@ class FolderOpenCloseAnimationListener(val folder: Folder, val isOpening: Boolea
             content.clipToPadding = contentClipToPadding
             cellLayout?.clipChildren = cellLayoutClipChildren
             cellLayout?.clipToPadding = cellLayoutClipPadding
+            shortcutsAndWidgets?.clipChildren = shortcutsClipChildren
+            shortcutsAndWidgets?.clipToPadding = shortcutsClipToPadding
+            shortcutsAndWidgets?.clipToOutline = shortcutsClipToOutline
         }
     }
 }
