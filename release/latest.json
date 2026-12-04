@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "release",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 62,
-  "versionName": "5.0.0",
-  "sha256": "639acdde5fea558d47790f01380f207caa9ec0809d557dd0392845eb5f27df49",
-  "sizeBytes": 24372758,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/v5.0.0-62/ExpressiveLauncherL3-5.0.0-Android17-QPR2-Beta5-Jenkins-Release-release-signed.apk",
-  "releaseNotes": "Expressive Launcher 5.0.0 Release build. The exact APK passed the retained automated and emulator QA gates."
+  "versionCode": 87,
+  "versionName": "5.2.4",
+  "sha256": "886533b9bad0b6f916c7dee67255084258288cd0e6e2d3332d99dae309ebdb50",
+  "sizeBytes": 24609536,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.4-87/ExpressiveLauncherL3.5.2.4.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.2.4 (Build 87): Android 17.2 (CP4A) Quickstep IPC compatibility, folder close clipping fix, Folder Cover tap/swipe-up, live ThemeStore & icon pack refresh, At a Glance spacing, All Apps search polish, and EOS 2.0 audit fixes."
 }
