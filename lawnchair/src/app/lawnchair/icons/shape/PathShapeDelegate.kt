@@ -201,6 +201,7 @@ data class PathShapeDelegate(val iconShape: IconShape) : ShapeDelegate {
     private class ClipSpringAnimBuilder<T>(val target: T, val pathProvider: (Float, Path) -> Unit) : AnimatorListenerAdapter() where T : View, T : ClipPathView {
 
         private var oldOutlineProvider: ViewOutlineProvider? = null
+        private var isReversed = false
         val path = Path()
         private val animatorBuilder = SpringAnimationBuilder(target.context)
         private val progressProperty =
@@ -229,11 +230,15 @@ data class PathShapeDelegate(val iconShape: IconShape) : ShapeDelegate {
         override fun onAnimationEnd(animation: Animator) {
             target.apply {
                 translationZ = 0f
+                if (!isReversed) {
+                    setClipPath(null)
+                }
                 outlineProvider = oldOutlineProvider
             }
         }
 
         fun toAnim(isReversed: Boolean): ValueAnimator {
+            this.isReversed = isReversed
             val mStartValue = if (isReversed) 1f else 0f
             val mEndValue = if (isReversed) 0f else 1f
             pathProvider.invoke(mStartValue, path)

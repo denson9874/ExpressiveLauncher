@@ -282,6 +282,7 @@ interface ShapeDelegate {
         AnimatorListenerAdapter() where T : View, T : ClipPathView {
 
         private var oldOutlineProvider: ViewOutlineProvider? = null
+        private var isReversed = false
         val path = Path()
         private val animatorBuilder = SpringAnimationBuilder(target.context)
         private val progressProperty =
@@ -310,11 +311,15 @@ interface ShapeDelegate {
         override fun onAnimationEnd(animation: Animator) {
             target.apply {
                 translationZ = 0f
+                if (!isReversed) {
+                    setClipPath(null)
+                }
                 outlineProvider = oldOutlineProvider
             }
         }
 
         fun toAnim(isReversed: Boolean): ValueAnimator {
+            this.isReversed = isReversed
             val mStartValue = if (isReversed) 1f else 0f
             val mEndValue = if (isReversed) 0f else 1f
             pathProvider.invoke(mStartValue, path)
@@ -423,8 +428,8 @@ interface ShapeDelegate {
             RoundedPolygon.rectangle(
                 width = right - left,
                 height = bottom - top,
-                centerX = (right - left) / 2,
-                centerY = (bottom - top) / 2,
+                centerX = (left + right) / 2f,
+                centerY = (top + bottom) / 2f,
                 rounding = CornerRounding(cornerR),
             )
     }

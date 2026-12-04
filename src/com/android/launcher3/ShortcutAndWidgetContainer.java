@@ -95,6 +95,13 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
 
     /** Re-reads allowWidgetOverlap dynamically so live setting toggles apply without re-attach. */
     public void refreshAllowWidgetOverlap() {
+        if (mContainerType == FOLDER) {
+            // Folder icons translate and scale outside the container bounds during open/close.
+            setClipChildren(false);
+            setClipToPadding(false);
+            setClipToOutline(false);
+            return;
+        }
         boolean allowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(
                 mPreferenceManager2.getAllowWidgetOverlap(), mPreferenceManager2);
         if (mLastAllowWidgetOverlap == null || mLastAllowWidgetOverlap != allowWidgetOverlap) {

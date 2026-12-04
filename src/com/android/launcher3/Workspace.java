@@ -1249,6 +1249,71 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return hasConfiguredIconSwipeGesture;
     }
 
+    /**
+     * Returns true when a touch in DragLayer coordinates lands on a Cover-mode {@link FolderIcon}
+     * on the workspace or hotseat so vertical swipe-up controllers yield to its swipe-up open
+     * gesture.
+     */
+    public boolean isTouchOnCoverFolder(float dragLayerX, float dragLayerY) {
+        if (mLauncher == null || mLauncher.getDragLayer() == null) {
+            return false;
+        }
+        var dragLayer = mLauncher.getDragLayer();
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            View child = getChildAt(i);
+            if (!(child instanceof CellLayout cellLayout) || child.getVisibility() != VISIBLE) {
+                continue;
+            }
+            if (isDragLayerPointOnCoverFolder(dragLayer, cellLayout, dragLayerX, dragLayerY)) {
+                return true;
+            }
+        }
+        Hotseat hotseat = mLauncher.getHotseat();
+        if (hotseat != null && hotseat.getVisibility() == VISIBLE) {
+            CellLayout hotseatPage = hotseat.getCurrentPageLayout();
+            if (hotseatPage != null
+                    && hotseatPage.getVisibility() == VISIBLE
+                    && isDragLayerPointOnCoverFolder(
+                            dragLayer, hotseatPage, dragLayerX, dragLayerY)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDragLayerPointOnCoverFolder(
+            com.android.launcher3.views.BaseDragLayer<?> dragLayer,
+            CellLayout cellLayout,
+            float dragLayerX,
+            float dragLayerY) {
+        float[] coord = new float[]{dragLayerX, dragLayerY};
+        dragLayer.mapCoordInSelfToDescendant(cellLayout, coord);
+        if (!Utilities.pointInView(cellLayout, coord[0], coord[1], 0)) {
+            return false;
+        }
+        ShortcutAndWidgetContainer container = cellLayout.getShortcutsAndWidgets();
+        if (container == null) {
+            return false;
+        }
+        float containerX = coord[0] - container.getLeft();
+        float containerY = coord[1] - container.getTop();
+        for (int i = container.getChildCount() - 1; i >= 0; i--) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof FolderIcon folderIcon)
+                    || !folderIcon.isCoverFolder()
+                    || child.getVisibility() != VISIBLE) {
+                continue;
+            }
+            if (Utilities.pointInView(child,
+                    containerX - child.getLeft(),
+                    containerY - child.getTop(),
+                    0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Lawnchair: Icon swipe gesture feature
     private BubbleTextView findIconAtPosition(float x, float y) {
         for (int i = getChildCount() - 1; i >= 0; i--) {

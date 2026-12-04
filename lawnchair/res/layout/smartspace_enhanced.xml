@@ -16,10 +16,10 @@
         android:id="@+id/smartspace_page_indicator"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|left|center_vertical|center_horizontal|center|start"
+        android:layout_gravity="bottom|start"
         android:importantForAccessibility="no"
         android:paddingStart="@dimen/page_indicator_padding_start"
-        android:paddingTop="@dimen/page_indicator_padding_top_bottom"
-        android:paddingBottom="@dimen/page_indicator_padding_top_bottom"
+        android:paddingTop="@dimen/page_indicator_padding_top"
+        android:paddingBottom="@dimen/page_indicator_padding_bottom"
         android:visibility="visible" />
 </app.lawnchair.smartspace.BcSmartspaceView>

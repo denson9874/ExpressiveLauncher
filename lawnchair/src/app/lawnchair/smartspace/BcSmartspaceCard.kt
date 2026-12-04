@@ -1,8 +1,10 @@
 package app.lawnchair.smartspace
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.TextUtils
 import android.util.AttributeSet
+import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -17,6 +19,7 @@ import app.lawnchair.smartspace.model.hasIntent
 import com.android.launcher3.R
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 class BcSmartspaceCard @JvmOverloads constructor(
     context: Context,
@@ -50,6 +53,33 @@ class BcSmartspaceCard @JvmOverloads constructor(
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
             nextAlarmTextView = it.findViewById(R.id.alarm_text)
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        updateDateTouchDelegate()
+    }
+
+    /**
+     * Expands the date title hit target to at least 48dp vertically without inflating its layout
+     * height and pushing the weather row down into the pagination indicator.
+     */
+    private fun updateDateTouchDelegate() {
+        val date = dateView ?: return
+        val minTouchPx = (48f * resources.displayMetrics.density).roundToInt()
+        if (date.height <= 0 || date.height >= minTouchPx) {
+            touchDelegate = null
+            return
+        }
+        val hitRect = Rect()
+        date.getHitRect(hitRect)
+        offsetDescendantRectToMyCoords(date.parent as? View ?: return, hitRect)
+        val extra = minTouchPx - hitRect.height()
+        // Expand upward into the card's top padding first so we don't steal taps from weather.
+        val expandUp = extra.coerceAtMost(hitRect.top)
+        hitRect.top -= expandUp
+        hitRect.bottom += (extra - expandUp)
+        touchDelegate = TouchDelegate(hitRect, date)
     }
 
     fun setSmartspaceTarget(target: SmartspaceTarget, multipleCards: Boolean) {

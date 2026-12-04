@@ -62,7 +62,16 @@ class VerticalSwipeTouchController(
             if (noIntercept) {
                 return false
             }
-            detector.setDetectableScrollConditions(getSwipeDirection(), false)
+            var directions = getSwipeDirection()
+            if (launcher.workspace?.isTouchOnCoverFolder(ev.x, ev.y) == true) {
+                // Let Cover folders consume swipe-up to open while keeping swipe-down gestures.
+                directions = directions and BothAxesSwipeDetector.DIRECTION_UP.inv()
+            }
+            if (directions == 0) {
+                noIntercept = true
+                return false
+            }
+            detector.setDetectableScrollConditions(directions, false)
         }
         if (noIntercept) {
             return false

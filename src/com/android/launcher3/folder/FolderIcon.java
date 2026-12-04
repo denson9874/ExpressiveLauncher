@@ -788,6 +788,12 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         setContentDescription(getAccessiblityTitle(title));
     }
 
+    /** Returns true when this icon is in Cover mode (tap launches cover app, swipe up opens). */
+    public boolean isCoverFolder() {
+        return mInfo != null && mInfo.isCover() && !mInfo.hasOption(FolderInfo.FLAG_FOLDER_WIDGET)
+                && !(this instanceof FolderWidgetView);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getAction() == MotionEvent.ACTION_DOWN
@@ -795,8 +801,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
             return false;
         }
 
-        if (mInfo != null && mInfo.isCover() && !mInfo.hasOption(FolderInfo.FLAG_FOLDER_WIDGET)
-                && !(this instanceof FolderWidgetView)) {
+        if (isCoverFolder()) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     mTouchDownX = event.getX();
@@ -804,25 +809,31 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                     mCoverSwipeHandled = false;
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (!mCoverSwipeHandled) {
-                        float dy = mTouchDownY - event.getY();
-                        float dx = Math.abs(event.getX() - mTouchDownX);
-                        float slop = mTouchSlop > 0 ? mTouchSlop : ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                        if (dy > slop * 1.5f && dy > dx) {
-                            mCoverSwipeHandled = true;
-                            performHapticFeedback(HapticFeedbackConstants.GESTURE_START);
-                            cancelLongPress();
-                            setPressed(false);
-                            if (mFolder != null && !mFolder.isOpen() && !mFolder.isDestroyed()) {
-                                mFolder.animateOpen();
-                            }
-                            return true;
+                    if (mCoverSwipeHandled) {
+                        return true;
+                    }
+                    float dy = mTouchDownY - event.getY();
+                    float dx = Math.abs(event.getX() - mTouchDownX);
+                    float slop = mTouchSlop > 0
+                            ? mTouchSlop : ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                    if (dy > slop && dy > dx) {
+                        mCoverSwipeHandled = true;
+                        performHapticFeedback(HapticFeedbackConstants.GESTURE_START);
+                        cancelLongPress();
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(true);
                         }
+                        setPressed(false);
+                        if (mFolder != null && !mFolder.isOpen() && !mFolder.isDestroyed()) {
+                            mFolder.animateOpen();
+                        }
+                        return true;
                     }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     if (mCoverSwipeHandled) {
+                        mCoverSwipeHandled = false;
                         setPressed(false);
                         return true;
                     }

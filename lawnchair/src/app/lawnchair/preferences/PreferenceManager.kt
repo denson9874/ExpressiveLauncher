@@ -87,6 +87,7 @@ class PreferenceManager(
         defaultIconPackPackage(),
         reloadIcons,
     )
+    val lastSyncedThemeEngineIconPack = StringPref("pref_lastSyncedThemeEngineIconPack", "\u0000")
     val themedIconPackPackage = StringPref("pref_themedIconPackPackage", "", reloadIcons)
     val allowRotation = BoolPref("pref_allowRotation", false)
     val wrapAdaptiveIcons = BoolPref("prefs_wrapAdaptive", true)

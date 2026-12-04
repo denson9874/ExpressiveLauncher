@@ -62,8 +62,9 @@ data class IconAnimationData(
             val mTmpParams = PreviewItemDrawingParams(0f, 0f, 0f)
             val layoutRule = folderIcon.layoutRule
 
-            // We delay the animation of each icon from top left to bottom right
-            var iconDelay = if (isOpening) 0 else (numItemsOnPage * ICON_DELAY_INCREMENT)
+            // Stagger icons top-left to bottom-right when opening. On close, start immediately so
+            // preview icons track the shrinking clip reveal instead of lagging behind and clipping.
+            var iconDelay = 0
             val iconDataList = mutableListOf<IconAnimationData>()
 
             for (i in 0..<numItemsOnPage) {
@@ -129,8 +130,6 @@ data class IconAnimationData(
                 )
                 if (isOpening) {
                     iconDelay += ICON_DELAY_INCREMENT
-                } else {
-                    iconDelay -= ICON_DELAY_INCREMENT
                 }
             }
             return iconDataList
