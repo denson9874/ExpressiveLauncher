@@ -41,6 +41,7 @@ import app.lawnchair.util.Constants.LAWNICONS_PACKAGE_NAME
 import app.lawnchair.util.MultiSafeCloseable
 import app.lawnchair.util.isPackageInstalled
 import app.lawnchair.util.requireSystemService
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext
@@ -48,6 +49,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.icons.ClockDrawableWrapper
 import com.android.launcher3.icons.LauncherIconProvider
+import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.SafeCloseable
@@ -317,19 +319,25 @@ class LawnchairIconProvider @Inject constructor(
         private var iconState = themeManager.iconState
         private val iconPackPref = PreferenceManager.getInstance(context).iconPackPackage
         private val themedIconPackPref = PreferenceManager.getInstance(context).themedIconPackPackage
+        private var lastIconPack = iconPackPref.get()
+        private var lastThemedIconPack = themedIconPackPref.get()
 
         private val subscription = iconPackPref.subscribeChanges {
             val newState = themeManager.iconState
-            if (iconState != newState) {
+            val newPack = iconPackPref.get()
+            if (iconState != newState || lastIconPack != newPack) {
                 iconState = newState
+                lastIconPack = newPack
                 updateSystemState()
                 recreateCalendarAndClockChangeReceiver()
             }
         }
         private val themedIconSubscription = themedIconPackPref.subscribeChanges {
             val newState = themeManager.iconState
-            if (iconState != newState) {
+            val newThemedPack = themedIconPackPref.get()
+            if (iconState != newState || lastThemedIconPack != newThemedPack) {
                 iconState = newState
+                lastThemedIconPack = newThemedPack
                 updateSystemState()
                 recreateCalendarAndClockChangeReceiver()
             }
@@ -619,10 +627,11 @@ class LawnchairIconProvider @Inject constructor(
                     prefs.iconPackPackage.set(desiredPackage)
                 } else if (forceApply) {
                     updateSystemState()
-                    Executors.MODEL_EXECUTOR.execute {
-                        LauncherAppState.INSTANCE.get(context).iconCache.clearMemoryCache()
-                        LauncherAppState.INSTANCE.get(context).model.reloadIfActive()
-                    }
+                    LauncherIcons.clearPool(context)
+                    val idp = InvariantDeviceProfile.INSTANCE.get(context)
+                    val appState = LauncherAppState.INSTANCE.get(context)
+                    appState.iconCache.updateIconParams(idp.fillResIconDpi, idp.iconBitmapSize)
+                    appState.model.reloadIfActive()
                 }
             }
         }
