@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 87,
-  "versionName": "5.2.4",
-  "sha256": "28f5175b1306e09b47e7f77abb74b6657602b979aee3d397bfe1cc870f1a6d56",
-  "sizeBytes": 24611286,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.4-87/ExpressiveLauncherL3.5.2.4.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.2.4 (Build 87): Android 17.2 (CP4A) Quickstep IPC compatibility, folder close clipping fix, Folder Cover tap/swipe-up, live ThemeStore & icon pack refresh, At a Glance spacing, All Apps search polish, and EOS 2.0 audit fixes."
+  "versionCode": 88,
+  "versionName": "5.2.5",
+  "sha256": "c975f09911fb73cba642a75dda10415dbaf9b4fb8796ed771e233fa0d5dbd244",
+  "sizeBytes": 24615439,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.5-88/ExpressiveLauncherL3.5.2.5.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.2.5 (Build 88): adjustable Dock icon spacing slider (0%-200%), Recents Overview padlock icon for locked apps, APK v3 key-rotation signing lineage, and clearer updater failure diagnostics."
 }
