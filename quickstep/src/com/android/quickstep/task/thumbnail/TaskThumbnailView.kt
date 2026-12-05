@@ -17,6 +17,7 @@
 package com.android.quickstep.task.thumbnail
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Outline
@@ -29,6 +30,8 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
+import androidx.annotation.VisibleForTesting
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.isInvisible
 import com.android.launcher3.Flags.enableRefactorTaskContentView
 import com.android.launcher3.LauncherAnimUtils.VIEW_ALPHA
@@ -57,6 +60,11 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
     }
     private val splashIcon: FixedSizeImageView by lazy {
         findViewById<FixedSizeImageView>(R.id.splash_icon).apply {
+            forceHasOverlappingRendering(false)
+        }
+    }
+    private val lockIcon: FixedSizeImageView by lazy {
+        findViewById<FixedSizeImageView>(R.id.task_thumbnail_lock_icon).apply {
             forceHasOverlappingRendering(false)
         }
     }
@@ -142,7 +150,7 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
             is Uninitialized -> {}
             is LiveTile -> drawLiveWindow()
             is SnapshotSplash -> drawSnapshotSplash(state)
-            is BackgroundOnly -> drawBackground(state.backgroundColor)
+            is BackgroundOnly -> drawBackground(state.backgroundColor, state.isLocked)
         }
     }
 
@@ -192,8 +200,12 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
             return
         }
         super.setScaleX(scaleX)
-        // Splash icon should ignore scale on TTV
-        splashIcon.scaleX = 1 / scaleX
+        // Splash and lock icons should ignore scale on TTV
+        if (scaleX != 0f) {
+            val invScaleX = 1 / scaleX
+            splashIcon.scaleX = invScaleX
+            lockIcon.scaleX = invScaleX
+        }
     }
 
     override fun setScaleY(scaleY: Float) {
@@ -201,18 +213,30 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
             return
         }
         super.setScaleY(scaleY)
-        // Splash icon should ignore scale on TTV
-        splashIcon.scaleY = 1 / scaleY
+        // Splash and lock icons should ignore scale on TTV
+        if (scaleY != 0f) {
+            val invScaleY = 1 / scaleY
+            splashIcon.scaleY = invScaleY
+            lockIcon.scaleY = invScaleY
+        }
     }
 
     fun parentScaleXUpdated(scaleX: Float) {
-        // Splash icon should ignore scale on TTV
-        splashIcon.scaleX = 1 / scaleX
+        // Splash and lock icons should ignore scale on TTV
+        if (scaleX != 0f) {
+            val invScaleX = 1 / scaleX
+            splashIcon.scaleX = invScaleX
+            lockIcon.scaleX = invScaleX
+        }
     }
 
     fun parentScaleYUpdated(scaleY: Float) {
-        // Splash icon should ignore scale on TTV
-        splashIcon.scaleY = 1 / scaleY
+        // Splash and lock icons should ignore scale on TTV
+        if (scaleY != 0f) {
+            val invScaleY = 1 / scaleY
+            splashIcon.scaleY = invScaleY
+            lockIcon.scaleY = invScaleY
+        }
     }
 
     private fun resetViews() {
@@ -225,6 +249,8 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
         splashIcon.alpha = 0f
         splashIcon.isInvisible = true
         splashIcon.setImageDrawable(null)
+        lockIcon.isInvisible = true
+        lockIcon.imageTintList = null
         if (dimAlphaInitialized) {
             dimAlpha[ScrimViewAlpha.MenuProgress.ordinal].value = 0f
             dimAlpha[ScrimViewAlpha.TintAmount.ordinal].value = 0f
@@ -235,8 +261,15 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
         setBackgroundColor(Color.TRANSPARENT)
     }
 
-    private fun drawBackground(@ColorInt background: Int) {
+    private fun drawBackground(@ColorInt background: Int, isLocked: Boolean = false) {
         setBackgroundColor(background)
+        if (isLocked) {
+            lockIcon.imageTintList = ColorStateList.valueOf(computeLockIconTint(background))
+            lockIcon.isInvisible = false
+        } else {
+            lockIcon.isInvisible = true
+            lockIcon.imageTintList = null
+        }
     }
 
     private fun drawLiveWindow() {
@@ -271,9 +304,22 @@ class TaskThumbnailView : FrameLayout, ViewPool.Reusable {
         Log.d(TAG, "[TaskThumbnailView@${Integer.toHexString(hashCode())}] $message")
     }
 
-    private companion object {
+    companion object {
         const val TAG = "TaskThumbnailView"
         private const val MAX_SCRIM_ALPHA = 0.4f
+        private const val LOCK_ICON_TINT_DARK = 0xB81C1B1F.toInt()
+        private const val LOCK_ICON_TINT_LIGHT = 0xC7E6E1E5.toInt()
+
+        @VisibleForTesting
+        @ColorInt
+        internal fun computeLockIconTint(@ColorInt backgroundColor: Int): Int {
+            val opaqueBg = ColorUtils.setAlphaComponent(backgroundColor, 0xff)
+            return if (ColorUtils.calculateLuminance(opaqueBg) > 0.5) {
+                LOCK_ICON_TINT_DARK
+            } else {
+                LOCK_ICON_TINT_LIGHT
+            }
+        }
 
         enum class ScrimViewAlpha {
             MenuProgress,

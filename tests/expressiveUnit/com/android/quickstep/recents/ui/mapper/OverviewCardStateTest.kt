@@ -55,7 +55,8 @@ class OverviewCardStateTest {
         val state =
             TaskUiStateMapper.toTaskThumbnailUiState(taskData(snapshot()).copy(isLocked = true))
 
-        assertThat(state).isEqualTo(TaskThumbnailUiState.BackgroundOnly(BACKGROUND_COLOR))
+        assertThat(state)
+            .isEqualTo(TaskThumbnailUiState.BackgroundOnly(BACKGROUND_COLOR, isLocked = true))
     }
 
     @Test

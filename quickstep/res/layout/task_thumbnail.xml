@@ -59,4 +59,14 @@
         android:alpha="0"
         android:visibility="invisible"
         android:importantForAccessibility="no" />
+
+    <com.android.quickstep.views.FixedSizeImageView
+        android:id="@+id/task_thumbnail_lock_icon"
+        android:layout_width="@dimen/task_thumbnail_lock_icon_size"
+        android:layout_height="@dimen/task_thumbnail_lock_icon_size"
+        android:layout_gravity="center"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_task_locked"
+        android:visibility="invisible"
+        android:importantForAccessibility="no" />
 </com.android.quickstep.task.thumbnail.TaskThumbnailView>

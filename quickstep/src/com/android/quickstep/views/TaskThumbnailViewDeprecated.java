@@ -42,9 +42,11 @@ import android.view.View;
 import android.widget.ImageView;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 import com.android.launcher3.util.SystemUiController;
 import com.android.launcher3.util.SystemUiController.SystemUiControllerFlags;
@@ -107,6 +109,9 @@ public class TaskThumbnailViewDeprecated extends View implements ViewPool.Reusab
     private FullscreenDrawParams mFullscreenParams;
     private ImageView mSplashView;
     private Drawable mSplashViewDrawable;
+    @Nullable
+    private Drawable mLockIconDrawable;
+    private int mLockIconSizePx;
     private TaskView mTaskView;
 
     @Nullable
@@ -311,6 +316,9 @@ public class TaskThumbnailViewDeprecated extends View implements ViewPool.Reusab
         final boolean drawBackgroundOnly = mTask == null || mTask.isLocked || mBitmapShader == null
                 || mThumbnailData == null;
         if (drawBackgroundOnly) {
+            if (mTask != null && mTask.isLocked) {
+                drawLockIcon(canvas, x, y, width, height);
+            }
             return;
         }
 
@@ -334,6 +342,33 @@ public class TaskThumbnailViewDeprecated extends View implements ViewPool.Reusab
                 mSplashView.draw(canvas);
             }
         }
+    }
+
+    private void drawLockIcon(Canvas canvas, float x, float y, float width, float height) {
+        if (mLockIconDrawable == null) {
+            Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.ic_task_locked);
+            if (drawable == null) {
+                return;
+            }
+            mLockIconDrawable = drawable.mutate();
+            mLockIconSizePx = getResources().getDimensionPixelSize(
+                    R.dimen.task_thumbnail_lock_icon_size);
+        }
+        int bgColor = mTask != null ? mTask.colorBackground : mBackgroundPaint.getColor();
+        int opaqueBg = ColorUtils.setAlphaComponent(bgColor, 0xff);
+        int tint = ColorUtils.calculateLuminance(opaqueBg) > 0.5
+                ? 0xB81C1B1F
+                : 0xC7E6E1E5;
+        mLockIconDrawable.setTint(tint);
+        int size = Math.min(mLockIconSizePx, Math.round(Math.min(width, height) * 0.5f));
+        if (size <= 0) {
+            return;
+        }
+        int cx = Math.round(x + width / 2f);
+        int cy = Math.round(y + height / 2f);
+        int half = size / 2;
+        mLockIconDrawable.setBounds(cx - half, cy - half, cx + half, cy + half);
+        mLockIconDrawable.draw(canvas);
     }
 
     public void setOverlayEnabled(boolean overlayEnabled) {

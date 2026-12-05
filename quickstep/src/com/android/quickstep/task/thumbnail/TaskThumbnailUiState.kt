@@ -24,7 +24,10 @@ import androidx.annotation.ColorInt
 sealed class TaskThumbnailUiState {
     data object Uninitialized : TaskThumbnailUiState()
 
-    data class BackgroundOnly(@ColorInt val backgroundColor: Int) : TaskThumbnailUiState()
+    data class BackgroundOnly(
+        @ColorInt val backgroundColor: Int,
+        val isLocked: Boolean = false,
+    ) : TaskThumbnailUiState()
 
     data object LiveTile : TaskThumbnailUiState()
 

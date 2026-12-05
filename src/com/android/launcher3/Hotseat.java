@@ -517,20 +517,33 @@ public class Hotseat extends FrameLayout implements Insettable {
         boolean showIndicator = mPagedView.isPagingEnabled() && !dp.isVerticalBarLayout();
         int indicatorSpace = showIndicator ? mPageIndicatorHeight : 0;
 
-        int pagerWidth = widthSize - paddingLeft - paddingRight;
-        int pagerHeight = heightSize - paddingTop - paddingBottom;
+        int defaultPagerWidth = Math.max(0, widthSize - paddingLeft - paddingRight);
+        int defaultPagerHeight = Math.max(0, heightSize - paddingTop - paddingBottom);
+        int iconsWidth = defaultPagerWidth;
+        int iconsHeight = defaultPagerHeight;
+        if (dp.hotseatBorderSpace == 0 && Float.compare(dp.hotseatIconSpacingFactor, 1f) != 0) {
+            if (dp.isVerticalBarLayout()) {
+                iconsHeight = DeviceProfile.computeAdjustedHotseatSpan(
+                        defaultPagerHeight, heightSize, dp.iconSizePx, dp.numShownHotseatIcons,
+                        dp.hotseatIconSpacingFactor);
+            } else {
+                iconsWidth = DeviceProfile.computeAdjustedHotseatSpan(
+                        defaultPagerWidth, widthSize, dp.iconSizePx, dp.numShownHotseatIcons,
+                        dp.hotseatIconSpacingFactor);
+            }
+        }
         mIconsContainer.measure(
-                makeMeasureSpec(Math.max(0, pagerWidth), MeasureSpec.EXACTLY),
-                makeMeasureSpec(Math.max(0, pagerHeight), MeasureSpec.EXACTLY));
+                makeMeasureSpec(iconsWidth, MeasureSpec.EXACTLY),
+                makeMeasureSpec(iconsHeight, MeasureSpec.EXACTLY));
 
-        int pageHeight = Math.max(0, pagerHeight - indicatorSpace);
+        int pageHeight = Math.max(0, iconsHeight - indicatorSpace);
         mPagedView.measure(
-                makeMeasureSpec(Math.max(0, pagerWidth), MeasureSpec.EXACTLY),
+                makeMeasureSpec(iconsWidth, MeasureSpec.EXACTLY),
                 makeMeasureSpec(pageHeight, MeasureSpec.EXACTLY));
 
         if (showIndicator) {
             mPageIndicator.measure(
-                    makeMeasureSpec(Math.max(0, pagerWidth), MeasureSpec.EXACTLY),
+                    makeMeasureSpec(iconsWidth, MeasureSpec.EXACTLY),
                     makeMeasureSpec(mPageIndicatorHeight, MeasureSpec.EXACTLY));
         }
 
@@ -538,7 +551,7 @@ public class Hotseat extends FrameLayout implements Insettable {
         if (dp.isQsbInline) {
             width = dp.hotseatQsbWidth;
         } else {
-            width = mPagedView.getMeasuredWidth();
+            width = defaultPagerWidth;
         }
 
         mQsb.measure(makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY),
@@ -555,8 +568,19 @@ public class Hotseat extends FrameLayout implements Insettable {
         int paddingBottom = getPaddingBottom();
 
         DeviceProfile dp = mActivity.getDeviceProfile();
-        mIconsContainer.layout(paddingLeft, paddingTop, width - paddingRight,
-                height - paddingBottom);
+        int iconsWidth = mIconsContainer.getMeasuredWidth();
+        int iconsHeight = mIconsContainer.getMeasuredHeight();
+        int defaultPagerWidth = Math.max(0, width - paddingLeft - paddingRight);
+        int defaultPagerHeight = Math.max(0, height - paddingTop - paddingBottom);
+        int iconsLeft = Utilities.boundToRange(
+                paddingLeft + (defaultPagerWidth - iconsWidth) / 2,
+                0,
+                Math.max(0, width - iconsWidth));
+        int iconsTop = Utilities.boundToRange(
+                paddingTop + (defaultPagerHeight - iconsHeight) / 2,
+                0,
+                Math.max(0, height - iconsHeight));
+        mIconsContainer.layout(iconsLeft, iconsTop, iconsLeft + iconsWidth, iconsTop + iconsHeight);
 
         int containerWidth = mIconsContainer.getWidth();
         int containerHeight = mIconsContainer.getHeight();

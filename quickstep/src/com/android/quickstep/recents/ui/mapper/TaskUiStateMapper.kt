@@ -78,7 +78,8 @@ object TaskUiStateMapper {
         when {
             taskData !is TaskData.Data -> Uninitialized
             taskData.isLiveTile -> LiveTile
-            isBackgroundOnly(taskData) -> BackgroundOnly(taskData.backgroundColor)
+            isBackgroundOnly(taskData) ->
+                BackgroundOnly(taskData.backgroundColor, isLocked = taskData.isLocked)
             isSnapshotSplash(taskData) ->
                 SnapshotSplash(
                     Snapshot(

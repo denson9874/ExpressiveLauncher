@@ -358,6 +358,7 @@ public class DeviceProfile {
     private float widgetPaddingFactor;
     private float drawerPaddingTopFactor;
     private float drawerLeftRightMarginFactor;
+    public float hotseatIconSpacingFactor = 1f;
     private PreferenceManager2 preferenceManager2 = null;
 
     /** TODO: Once we fully migrate to staged split, remove "isMultiWindowMode" */
@@ -402,6 +403,10 @@ public class DeviceProfile {
         if (Math.abs(drawerLeftRightMarginFactor - 0.1f) < 0.001f) {
             drawerLeftRightMarginFactor = 1.0f;
         }
+        hotseatIconSpacingFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getHotseatIconSpacingFactor()), 0f, 2f)
+                : 1f;
         this.inv = inv;
 
         mDeviceProperties = DeviceProperties.Factory.createDeviceProperties(
@@ -1037,6 +1042,7 @@ public class DeviceProfile {
 
         // Spaces should be correct when the nav buttons are not inline
         if (!getHotseatProfile().getAreNavButtonsInline()) {
+            applyHotseatIconSpacingFactorToBorderSpace();
             return;
         }
 
@@ -1077,6 +1083,66 @@ public class DeviceProfile {
         } while (
                 hotseatBorderSpace < getHotseatProfile().getMinIconSpacePx()
                         && numShownHotseatIcons > 1);
+        applyHotseatIconSpacingFactorToBorderSpace();
+    }
+
+    private void applyHotseatIconSpacingFactorToBorderSpace() {
+        if (hotseatBorderSpace <= 0
+                || Float.compare(hotseatIconSpacingFactor, 1f) == 0
+                || numShownHotseatIcons <= 1) {
+            return;
+        }
+        int maxAvailableWidth = getHotseatProfile().getAreNavButtonsInline()
+                ? mDeviceProperties.getAvailableWidthPx()
+                        - getHotseatProfile().getInlineNavButtonsEndSpacingPx()
+                        - getHotseatProfile().getBarEndOffset()
+                : mDeviceProperties.getAvailableWidthPx();
+        int numBorders = numShownHotseatIcons
+                - (getHotseatProfile().getAreNavButtonsInline() ? 0 : 1)
+                + (isQsbInline ? 1 : 0);
+        int availableForBorders = maxAvailableWidth
+                - iconSizePx * numShownHotseatIcons
+                - (isQsbInline ? hotseatQsbWidth : 0);
+        int maxBorder = numBorders > 0 ? Math.max(0, availableForBorders / numBorders) : 0;
+        hotseatBorderSpace = computeScaledBorderSpace(
+                hotseatBorderSpace, hotseatIconSpacingFactor, maxBorder);
+        mHotseatWidthPx = iconSizePx * numShownHotseatIcons
+                + hotseatBorderSpace * (numShownHotseatIcons - 1);
+    }
+
+    @VisibleForTesting
+    public static int computeAdjustedHotseatSpan(int defaultSpan, int totalSpan, int iconSizePx,
+            int iconCount, float spacingFactor) {
+        float factor = Utilities.boundToRange(spacingFactor, 0f, 2f);
+        if (iconCount <= 1 || defaultSpan <= 0 || Float.compare(factor, 1f) == 0) {
+            return defaultSpan;
+        }
+        int minSpan = Math.min(defaultSpan, iconCount * iconSizePx);
+        int maxSpan = Math.max(defaultSpan, totalSpan);
+        int defaultGap = Math.max(0, defaultSpan - minSpan);
+        if (factor < 1f) {
+            return Utilities.boundToRange(Math.round(minSpan + defaultGap * factor),
+                    minSpan, defaultSpan);
+        }
+        if (defaultGap > 0) {
+            int desired = Math.round(minSpan + defaultGap * factor);
+            return Math.min(maxSpan, Math.max(defaultSpan, desired));
+        }
+        int extraAvailable = Math.max(0, maxSpan - defaultSpan);
+        int desired = defaultSpan + Math.round(extraAvailable * (factor - 1f));
+        return Math.min(maxSpan, Math.max(defaultSpan, desired));
+    }
+
+    @VisibleForTesting
+    public static int computeScaledBorderSpace(int baseBorderSpace, float spacingFactor,
+            int maxBorderSpace) {
+        float factor = Utilities.boundToRange(spacingFactor, 0f, 2f);
+        if (baseBorderSpace <= 0 || Float.compare(factor, 1f) == 0) {
+            return baseBorderSpace;
+        }
+        int scaled = Math.round(baseBorderSpace * factor);
+        int upperBound = Math.max(baseBorderSpace, maxBorderSpace);
+        return Utilities.boundToRange(scaled, 0, upperBound);
     }
 
     private void updateHotseatWidthAndBorderSpace(int columns) {
