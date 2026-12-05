@@ -200,7 +200,8 @@ class TaskUiStateMapperTest {
         val result =
             TaskUiStateMapper.toTaskThumbnailUiState(taskData = TASK_DATA.copy(isLocked = true))
 
-        val expected = TaskThumbnailUiState.BackgroundOnly(TASK_BACKGROUND_COLOR)
+        val expected =
+            TaskThumbnailUiState.BackgroundOnly(TASK_BACKGROUND_COLOR, isLocked = true)
         assertThat(result).isEqualTo(expected)
     }
 

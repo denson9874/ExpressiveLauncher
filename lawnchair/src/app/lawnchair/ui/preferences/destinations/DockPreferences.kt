@@ -229,6 +229,13 @@ fun GridSettings(prefs: PreferenceManager, prefs2: PreferenceManager2) {
             showAsPercentage = true,
         )
         SliderPreference(
+            adapter = prefs2.hotseatIconSpacingFactor.getAdapter(),
+            label = stringResource(id = R.string.hotseat_icon_spacing_label),
+            valueRange = 0.0F..2.0F,
+            step = 0.1F,
+            showAsPercentage = true,
+        )
+        SliderPreference(
             adapter = prefs2.pageIndicatorHeightFactor.getAdapter(),
             label = stringResource(id = R.string.page_indicator_height),
             valueRange = 0.0F..1.0F,
@@ -258,6 +265,7 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
             prefs.hotseatQsbAlpha.getAdapter(),
             prefs.hotseatQsbStrokeWidth.getAdapter(),
             prefs2.hotseatBottomFactor.getAdapter(),
+            prefs2.hotseatIconSpacingFactor.getAdapter(),
             prefs2.strokeColorStyle.getAdapter(),
             prefs2.enableLabelInDock.getAdapter(),
             prefs.hotseatBG.getAdapter(),

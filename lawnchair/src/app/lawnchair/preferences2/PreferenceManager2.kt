@@ -656,6 +656,12 @@ class PreferenceManager2(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    val hotseatIconSpacingFactor = preference(
+        key = floatPreferencesKey(name = "hotseat_icon_spacing_factor"),
+        defaultValue = resourceProvider.getFloat(R.dimen.config_default_hotseat_icon_spacing_factor),
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val workspacePaddingHorizontalFactor = preference(
         key = floatPreferencesKey(name = "workspace_padding_horizontal"),
         defaultValue = resourceProvider.getFloat(R.dimen.config_default_workspace_padding_horizontal),

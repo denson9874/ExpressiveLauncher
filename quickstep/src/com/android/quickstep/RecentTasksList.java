@@ -62,6 +62,7 @@ import kotlin.collections.CollectionsKt;
 import kotlin.collections.MapsKt;
 
 import java.io.PrintWriter;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -87,6 +88,10 @@ public class RecentTasksList {
 
     private static final String TAG = "RecentTasksList";
     private static final TaskLoadResult INVALID_RESULT = new TaskLoadResult(-1, false, 0);
+
+    private static volatile boolean sAppLockFieldResolved;
+    @Nullable
+    private static Field sAppLockEnabledField;
 
     private final Context mContext;
     private final KeyguardManager mKeyguardManager;
@@ -618,13 +623,13 @@ public class RecentTasksList {
                 final TaskInfo taskInfo1 = rawTask.getBaseGroupedTask().getTaskInfo1();
                 final Task.TaskKey task1Key = new Task.TaskKey(taskInfo1);
                 final Task task1 = Task.from(task1Key, taskInfo1,
-                        tmpLockedUsers.get(task1Key.userId) /* isLocked */);
+                        isTaskLocked(taskInfo1, task1Key.userId, tmpLockedUsers) /* isLocked */);
 
                 if (rawTask.isBaseType(TYPE_SPLIT)) {
                     final TaskInfo taskInfo2 = rawTask.getBaseGroupedTask().getTaskInfo2();
                     final Task.TaskKey task2Key = new Task.TaskKey(taskInfo2);
                     final Task task2 = Task.from(task2Key, taskInfo2,
-                            tmpLockedUsers.get(task2Key.userId) /* isLocked */);
+                            isTaskLocked(taskInfo2, task2Key.userId, tmpLockedUsers) /* isLocked */);
                     allTasks.add(new SplitTask(task1, task2,
                             rawTask.getBaseGroupedTask().getSplitBounds()));
                 } else {
@@ -640,7 +645,7 @@ public class RecentTasksList {
                 Task task1 = loadKeysOnly
                         ? new Task(task1Key)
                         : Task.from(task1Key, taskInfo1,
-                                tmpLockedUsers.get(task1Key.userId) /* isLocked */);
+                                isTaskLocked(taskInfo1, task1Key.userId, tmpLockedUsers) /* isLocked */);
                 Task task2 = null;
                 if (taskInfo2 != null) {
                     // Is split task
@@ -648,7 +653,7 @@ public class RecentTasksList {
                     task2 = loadKeysOnly
                             ? new Task(task2Key)
                             : Task.from(task2Key, taskInfo2,
-                                    tmpLockedUsers.get(task2Key.userId) /* isLocked */);
+                                    isTaskLocked(taskInfo2, task2Key.userId, tmpLockedUsers) /* isLocked */);
                 } else {
                     // Is fullscreen task
                     if (isFirstVisibleTaskFound) {
@@ -676,9 +681,50 @@ public class RecentTasksList {
         return allTasks;
     }
 
+    @VisibleForTesting
+    static boolean isTaskLocked(@Nullable TaskInfo taskInfo, int userId,
+            @Nullable SparseBooleanArray lockedUsers) {
+        return (lockedUsers != null && lockedUsers.get(userId))
+                || isTaskAppLockEnabled(taskInfo);
+    }
+
+    @VisibleForTesting
+    static boolean isTaskAppLockEnabled(@Nullable TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return false;
+        }
+        Field field = getAppLockEnabledField();
+        if (field == null) {
+            return false;
+        }
+        try {
+            return field.getBoolean(taskInfo);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Nullable
+    private static Field getAppLockEnabledField() {
+        if (!sAppLockFieldResolved) {
+            synchronized (RecentTasksList.class) {
+                if (!sAppLockFieldResolved) {
+                    try {
+                        sAppLockEnabledField =
+                                TaskInfo.class.getField("isRealActivityAppLockEnabled");
+                    } catch (Throwable ignored) {
+                        sAppLockEnabledField = null;
+                    }
+                    sAppLockFieldResolved = true;
+                }
+            }
+        }
+        return sAppLockEnabledField;
+    }
+
     private Task createTask(TaskInfo taskInfo, Set<Integer> minimizedTaskIds) {
         Task.TaskKey key = new Task.TaskKey(taskInfo);
-        Task task = Task.from(key, taskInfo, false);
+        Task task = Task.from(key, taskInfo, isTaskAppLockEnabled(taskInfo));
         task.positionInParent = taskInfo.positionInParent;
         task.appBounds = taskInfo.configuration.windowConfiguration.getAppBounds();
         task.isVisible = taskInfo.isVisible;
