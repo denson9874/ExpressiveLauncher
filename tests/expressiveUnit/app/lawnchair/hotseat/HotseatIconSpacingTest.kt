@@ -63,4 +63,82 @@ class HotseatIconSpacingTest {
         assertThat(DeviceProfile.computeScaledBorderSpace(100, 1.5f, 160)).isEqualTo(150)
         assertThat(DeviceProfile.computeScaledBorderSpace(100, 2.0f, 160)).isEqualTo(160)
     }
+
+    @Test
+    fun computeHotseatRowMetrics_singleRowAndVerticalBarRemainUnchanged() {
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 1, false, 0.0f))
+            .isEqualTo(intArrayOf(263, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 1, false, 2.0f))
+            .isEqualTo(intArrayOf(263, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 2, true, 0.0f))
+            .isEqualTo(intArrayOf(263, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 2, true, 2.0f))
+            .isEqualTo(intArrayOf(263, 0))
+    }
+
+    @Test
+    fun computeHotseatRowMetrics_scalesTwoRowGapLinearlyWithoutLabels() {
+        val base = 263
+        val min = 150
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 0.0f))
+            .isEqualTo(intArrayOf(150, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 0.5f))
+            .isEqualTo(intArrayOf(207, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 1.0f))
+            .isEqualTo(intArrayOf(263, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 1.5f))
+            .isEqualTo(intArrayOf(263, 57))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 2.0f))
+            .isEqualTo(intArrayOf(263, 113))
+    }
+
+    @Test
+    fun computeHotseatRowMetrics_preservesLabelHeightWithLabelsEnabled() {
+        val base = 308
+        val min = 207
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 0.0f))
+            .isEqualTo(intArrayOf(207, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 1.0f))
+            .isEqualTo(intArrayOf(308, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(base, min, 2, false, 2.0f))
+            .isEqualTo(intArrayOf(308, 101))
+    }
+
+    @Test
+    fun computeHotseatRowMetrics_clampsOutOfRangeFactorsAndKeepsBottomAnchorInvariant() {
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 2, false, -1.0f))
+            .isEqualTo(intArrayOf(150, 0))
+        assertThat(DeviceProfile.computeHotseatRowMetrics(263, 150, 2, false, 5.0f))
+            .isEqualTo(intArrayOf(263, 113))
+
+        val iconSize = 150
+        val base = 263
+        val qsbVisualHeight = 140
+        val hotseatQsbSpace = 36
+        val bottomSpace = 48
+
+        data class DockVerticalAnchor(val anchorOffset: Int, val barBottomPadding: Int)
+
+        fun computeDockVerticalAnchor(factor: Float): DockVerticalAnchor {
+            val metrics = DeviceProfile.computeHotseatRowMetrics(base, iconSize, 2, false, factor)
+            val cellHeight = metrics[0]
+            val rowBorderSpace = metrics[1]
+            assertThat(cellHeight).isAtMost(base)
+            val space = Math.abs(cellHeight / 2) - 16
+            val extraRowsHeight = cellHeight + rowBorderSpace
+            val barSize = iconSize + hotseatQsbSpace + qsbVisualHeight + bottomSpace + space +
+                extraRowsHeight
+            val totalRowsHeight = cellHeight * 2 + rowBorderSpace
+            val barBottomPadding = barSize - totalRowsHeight
+            val anchorOffset = barBottomPadding + (cellHeight - iconSize) / 2
+            return DockVerticalAnchor(anchorOffset, barBottomPadding)
+        }
+
+        val baseline = computeDockVerticalAnchor(1.0f)
+        for (factor in listOf(0.0f, 0.5f, 1.0f, 1.5f, 2.0f)) {
+            val actual = computeDockVerticalAnchor(factor)
+            assertThat(actual.barBottomPadding).isAtLeast(baseline.barBottomPadding)
+            assertThat(Math.abs(actual.anchorOffset - baseline.anchorOffset)).isAtMost(1)
+        }
+    }
 }
