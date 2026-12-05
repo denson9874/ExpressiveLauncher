@@ -1,0 +1,4 @@
+Expressive Launcher 5.2.5
+• Dock Icon Spacing: adjustable horizontal spacing slider (0%–200%) under Dock settings with live preview
+• Recents Padlock Icon: Material 3 padlock indicator on locked apps in Overview
+• Key-Rotation Signing & Updater Diagnostics: v3 signing lineage for seamless upgrades and clearer Update failed details
