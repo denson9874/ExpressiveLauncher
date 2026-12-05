@@ -359,6 +359,7 @@ object SettingsSearchIndex {
             entry(R.string.dock_pages, keywords = "hotseat pages, swipe")
             entry(R.string.hotseat_bottom_space_label, keywords = "margin, spacing")
             entry(R.string.hotseat_icon_spacing_label, keywords = "dock, margin, padding, gap")
+            entry(R.string.hotseat_row_spacing_label, keywords = "dock, rows, vertical, gap, lines")
             entry(R.string.page_indicator_height, keywords = "dots, pager")
         }
 

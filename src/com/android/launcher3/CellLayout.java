@@ -423,7 +423,9 @@ public class CellLayout extends ViewGroup {
                 break;
             case HOTSEAT:
                 mBorderSpace = new Point(deviceProfile.hotseatBorderSpace,
-                        deviceProfile.hotseatBorderSpace);
+                        deviceProfile.isVerticalBarLayout()
+                                ? deviceProfile.hotseatBorderSpace
+                                : deviceProfile.hotseatRowBorderSpace);
                 break;
             case WORKSPACE:
             default:

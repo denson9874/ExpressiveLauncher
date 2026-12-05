@@ -215,6 +215,15 @@ fun GridSettings(prefs: PreferenceManager, prefs2: PreferenceManager2) {
             step = 1,
             valueRange = 1..2,
         )
+        ExpandAndShrink(visible = hotseatRowsAdapter.state.value > 1) {
+            SliderPreference(
+                adapter = prefs2.hotseatRowSpacingFactor.getAdapter(),
+                label = stringResource(id = R.string.hotseat_row_spacing_label),
+                valueRange = 0.0F..2.0F,
+                step = 0.1F,
+                showAsPercentage = true,
+            )
+        }
         SliderPreference(
             label = stringResource(id = R.string.dock_pages),
             adapter = dockPagesAdapter,
@@ -266,6 +275,7 @@ fun ColumnScope.DockPreferencesPreview(modifier: Modifier = Modifier) {
             prefs.hotseatQsbStrokeWidth.getAdapter(),
             prefs2.hotseatBottomFactor.getAdapter(),
             prefs2.hotseatIconSpacingFactor.getAdapter(),
+            prefs2.hotseatRowSpacingFactor.getAdapter(),
             prefs2.strokeColorStyle.getAdapter(),
             prefs2.enableLabelInDock.getAdapter(),
             prefs.hotseatBG.getAdapter(),

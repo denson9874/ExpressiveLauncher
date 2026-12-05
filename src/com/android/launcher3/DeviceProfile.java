@@ -234,6 +234,7 @@ public class DeviceProfile {
     public int hotseatQsbSpace;
     public int hotseatQsbWidth; // only used when isQsbInline
     public int hotseatBorderSpace;
+    public int hotseatRowBorderSpace;
     // Space required for the bubble bar between the hotseat and the edge of the screen. If there's
     // not enough space, the hotseat will adjust itself for the bubble bar.
     private final int mBubbleBarSpaceThresholdPx;
@@ -339,6 +340,7 @@ public class DeviceProfile {
         folderLabelTextScale = 0;
         hotseatQsbWidth = 0;
         hotseatBorderSpace = 0;
+        hotseatRowBorderSpace = 0;
         numHotseatRows = 1;
         numHotseatPages = 1;
         mBubbleBarSpaceThresholdPx = 0;
@@ -359,6 +361,7 @@ public class DeviceProfile {
     private float drawerPaddingTopFactor;
     private float drawerLeftRightMarginFactor;
     public float hotseatIconSpacingFactor = 1f;
+    public float hotseatRowSpacingFactor = 1f;
     private PreferenceManager2 preferenceManager2 = null;
 
     /** TODO: Once we fully migrate to staged split, remove "isMultiWindowMode" */
@@ -406,6 +409,10 @@ public class DeviceProfile {
         hotseatIconSpacingFactor = preferenceManager2 != null
                 ? Utilities.boundToRange(PreferenceCacheExtensionsKt
                         .firstCached(preferenceManager2.getHotseatIconSpacingFactor()), 0f, 2f)
+                : 1f;
+        hotseatRowSpacingFactor = preferenceManager2 != null
+                ? Utilities.boundToRange(PreferenceCacheExtensionsKt
+                        .firstCached(preferenceManager2.getHotseatRowSpacingFactor()), 0f, 2f)
                 : 1f;
         this.inv = inv;
 
@@ -964,8 +971,19 @@ public class DeviceProfile {
                 : null;
         boolean isQsbEnable = hotseatMode == null || hotseatMode.getLayoutResourceId() != R.layout.empty_view;
         // Ensure there is enough space for folder icons, which have a slightly larger radius.
-        hotseatCellHeightPx = getIconSizeWithOverlap(hotseatIconSizePx * 2) - hotseatIconSizePx / 2;
-        hotseatCellHeightPx += isLabelInDock ? iconTextHeight : 0;
+        int baseHotseatCellHeightPx = getIconSizeWithOverlap(hotseatIconSizePx * 2)
+                - hotseatIconSizePx / 2;
+        baseHotseatCellHeightPx += isLabelInDock ? iconTextHeight : 0;
+        int minRowHeightPx = hotseatIconSizePx
+                + (isLabelInDock ? iconDrawablePaddingPx + iconTextHeight : 0);
+        int[] rowMetrics = computeHotseatRowMetrics(
+                baseHotseatCellHeightPx,
+                minRowHeightPx,
+                numHotseatRows,
+                isVerticalBarLayout(),
+                hotseatRowSpacingFactor);
+        hotseatCellHeightPx = rowMetrics[0];
+        hotseatRowBorderSpace = rowMetrics[1];
         hotseatQsbSpace = mHotseatQsbSpaceBase;
         hotseatQsbSpace += isQsbEnable && isLabelInDock ? (iconTextHeight / 2) : 0;
         
@@ -977,7 +995,7 @@ public class DeviceProfile {
         }
 
         // Extra height needed for additional dock rows
-        int extraRowsHeight = (numHotseatRows - 1) * hotseatCellHeightPx;
+        int extraRowsHeight = (numHotseatRows - 1) * (hotseatCellHeightPx + hotseatRowBorderSpace);
 
         if (isVerticalBarLayout()) {
             hotseatBarSizePx = hotseatIconSizePx + getHotseatProfile().getBarEdgePaddingPx()
@@ -1143,6 +1161,32 @@ public class DeviceProfile {
         int scaled = Math.round(baseBorderSpace * factor);
         int upperBound = Math.max(baseBorderSpace, maxBorderSpace);
         return Utilities.boundToRange(scaled, 0, upperBound);
+    }
+
+    @VisibleForTesting
+    public static int[] computeHotseatRowMetrics(int baseCellHeightPx, int minRowHeightPx,
+            int numHotseatRows, boolean isVerticalBarLayout, float rowSpacingFactor) {
+        int safeBase = Math.max(1, baseCellHeightPx);
+        int safeMin = Utilities.boundToRange(minRowHeightPx, 1, safeBase);
+        if (numHotseatRows <= 1 || isVerticalBarLayout) {
+            return new int[] { safeBase, 0 };
+        }
+        float factor = Utilities.boundToRange(rowSpacingFactor, 0f, 2f);
+        int defaultGap = Math.max(0, safeBase - safeMin);
+        if (factor <= 1f) {
+            int cellHeight = Utilities.boundToRange(
+                    safeMin + Math.round(defaultGap * factor),
+                    safeMin,
+                    safeBase);
+            return new int[] { cellHeight, 0 };
+        }
+        int rowBorderSpace = Math.round(defaultGap * (factor - 1f));
+        return new int[] { safeBase, Math.max(0, rowBorderSpace) };
+    }
+
+    public int getHotseatRowsTotalHeightPx() {
+        return hotseatCellHeightPx * numHotseatRows
+                + hotseatRowBorderSpace * Math.max(0, numHotseatRows - 1);
     }
 
     private void updateHotseatWidthAndBorderSpace(int columns) {
@@ -2040,7 +2084,7 @@ public class DeviceProfile {
             hotseatBarPadding.set(
                     remainingSpaceOnSide + mInsets.left + workspacePadding.left
                             + cellLayoutPaddingPx.left,
-                    hotseatBarSizePx - hotseatBarBottomPadding - hotseatCellHeightPx * numHotseatRows,
+                    hotseatBarSizePx - hotseatBarBottomPadding - getHotseatRowsTotalHeightPx(),
                     remainingSpaceOnSide + mInsets.right + workspacePadding.right
                             + cellLayoutPaddingPx.right,
                     hotseatBarBottomPadding
@@ -2054,7 +2098,7 @@ public class DeviceProfile {
             // Keep the hotseat icons in the lower section so the QSB can sit above them.
             int hotseatBarBottomPadding = getHotseatBarBottomPadding();
             int hotseatBarTopPadding =
-                    hotseatBarSizePx - hotseatBarBottomPadding - hotseatCellHeightPx * numHotseatRows;
+                    hotseatBarSizePx - hotseatBarBottomPadding - getHotseatRowsTotalHeightPx();
 
             int hotseatWidth = getHotseatRequiredWidth();
             int startSpacing;
@@ -2182,7 +2226,7 @@ public class DeviceProfile {
         if (isQsbOnTop() || isQsbInline) { // LC-Note: isQsbOnTop
             return hotseatBarBottomSpacePx - (Math.abs(hotseatCellHeightPx - iconSizePx) / 2);
         } else {
-            return hotseatBarSizePx - hotseatCellHeightPx * numHotseatRows;
+            return hotseatBarSizePx - getHotseatRowsTotalHeightPx();
         }
     }
 
@@ -2466,6 +2510,7 @@ public class DeviceProfile {
                 hotseatLayoutPadding.right));
         writer.println(prefix + "\tnumShownHotseatIcons: " + numShownHotseatIcons);
         writer.println(prefix + pxToDpStr("hotseatBorderSpace", hotseatBorderSpace));
+        writer.println(prefix + pxToDpStr("hotseatRowBorderSpace", hotseatRowBorderSpace));
         writer.println(prefix + "\tisQsbInline: " + isQsbInline);
         writer.println(prefix + pxToDpStr("hotseatQsbWidth", hotseatQsbWidth));
 
