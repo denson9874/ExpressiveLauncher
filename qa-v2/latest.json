@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 88,
-  "versionName": "5.2.5",
-  "sha256": "c975f09911fb73cba642a75dda10415dbaf9b4fb8796ed771e233fa0d5dbd244",
-  "sizeBytes": 24615439,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.5-88/ExpressiveLauncherL3.5.2.5.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.2.5 (Build 88): adjustable Dock icon spacing slider (0%-200%), Recents Overview padlock icon for locked apps, APK v3 key-rotation signing lineage, and clearer updater failure diagnostics."
+  "versionCode": 89,
+  "versionName": "5.2.6",
+  "sha256": "c7c2994a1e5824acafe682cc6d38f02298c02c44d9514b73945e4267f4923a9b",
+  "sizeBytes": 24619535,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.6-89/ExpressiveLauncherL3.5.2.6.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.2.6 (Build 89): adjustable vertical Row spacing slider (0%-200%) for multi-row docks under Dock -> Grid with live preview, and decoupled horizontal/vertical dock spacing."
 }
