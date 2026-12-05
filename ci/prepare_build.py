@@ -24,7 +24,10 @@ QA_PACKAGE = 'dev.launcher.expressive.l3'
 LEGACY_QA_PACKAGE = QA_PACKAGE + '.debug'
 RELEASE_PACKAGE = 'dev.launcher.expressive.l3'
 RELEASE_FEED = f'https://raw.githubusercontent.com/{REPOSITORY}/updates/release/latest.json'
-EXPECTED_CERTIFICATE_SHA256 = 'c14160306d5c059b3d119f15fb74e08c57cc272316e80b36e192c71dc9e4d0d2'
+LEGACY_CERTIFICATE_SHA256 = 'c14160306d5c059b3d119f15fb74e08c57cc272316e80b36e192c71dc9e4d0d2'
+DEVELOPER_CERTIFICATE_SHA256 = '2aa9f1bf3dbd2d5bd27ad7516f1caf1b8a18e15f6d59858a37282784bb2acba7'
+EXPECTED_CERTIFICATE_SHA256 = LEGACY_CERTIFICATE_SHA256
+TRUSTED_CERTIFICATES_SHA256 = (LEGACY_CERTIFICATE_SHA256, DEVELOPER_CERTIFICATE_SHA256)
 
 
 def git(repo, *args):
@@ -104,7 +107,7 @@ def retained_baseline(ci_home, release_id, output=None, allow_legacy_provenance=
 
 def retain_qa_provenance(ci_home, release_id, output, revision, validation_only=False):
     metadata = retained_baseline(ci_home, release_id, allow_legacy_provenance=True)
-    if metadata.get('certificateSha256') != EXPECTED_CERTIFICATE_SHA256:
+    if metadata.get('certificateSha256') not in TRUSTED_CERTIFICATES_SHA256:
         raise ValueError('Selected QA release does not have the durable Expressive certificate')
     if metadata.get('sourceRevision') != revision and not validation_only:
         raise ValueError('Stable source must exactly match the selected sealed QA source')

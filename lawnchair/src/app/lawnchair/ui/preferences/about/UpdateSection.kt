@@ -3,6 +3,7 @@ package app.lawnchair.ui.preferences.about
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -144,10 +145,11 @@ fun UpdateSection(
 
             is UpdateState.Failed -> {
                 Text(
-                    text = stringResource(R.string.update_check_failed),
+                    text = stringResource(updateFailureMessageRes(updateState.reason)),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp),
                 )
                 TextButton(
                     onClick = {
@@ -227,4 +229,13 @@ fun UpdateSection(
             }
         }
     }
+}
+
+@StringRes
+internal fun updateFailureMessageRes(reason: UpdateFailureReason): Int = when (reason) {
+    UpdateFailureReason.CHECK_FAILED -> R.string.update_check_failed
+    UpdateFailureReason.DOWNLOAD_FAILED -> R.string.update_download_failed
+    UpdateFailureReason.VERIFICATION_FAILED -> R.string.update_verification_failed
+    UpdateFailureReason.SIGNATURE_MISMATCH -> R.string.update_signature_mismatch
+    UpdateFailureReason.INSTALL_FAILED -> R.string.update_install_failed
 }

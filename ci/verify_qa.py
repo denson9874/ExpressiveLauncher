@@ -26,8 +26,16 @@ import zipfile
 
 QA_PACKAGE = "dev.launcher.expressive.l3"
 RELEASE_PACKAGE = "dev.launcher.expressive.l3"
-EXPECTED_CERTIFICATE_SHA256 = (
+LEGACY_CERTIFICATE_SHA256 = (
     "c14160306d5c059b3d119f15fb74e08c57cc272316e80b36e192c71dc9e4d0d2"
+)
+DEVELOPER_CERTIFICATE_SHA256 = (
+    "2aa9f1bf3dbd2d5bd27ad7516f1caf1b8a18e15f6d59858a37282784bb2acba7"
+)
+EXPECTED_CERTIFICATE_SHA256 = LEGACY_CERTIFICATE_SHA256
+TRUSTED_CERTIFICATES_SHA256 = (
+    LEGACY_CERTIFICATE_SHA256,
+    DEVELOPER_CERTIFICATE_SHA256,
 )
 
 
@@ -82,8 +90,8 @@ def parse_badging(output):
     }
 
 
-def parse_signer(output):
-    """Handle legacy Signer #1 and Build Tools 37 V2 Signer certificate labels."""
+def parse_signing_info(output):
+    """Parse apksigner verify output, supporting unrotated and v3.1-rotated single-signer APKs."""
     if not re.search(r"^Verifies\s*$", output, re.MULTILINE):
         raise VerificationError("apksigner did not report a verified signature")
     for scheme, pattern in REQUIRED_SIGNATURE_SCHEMES:
@@ -91,26 +99,76 @@ def parse_signer(output):
         if results != ["true"]:
             found = results[0] if len(results) == 1 else (",".join(results) or "missing")
             raise VerificationError(f"APK must verify with signature scheme {scheme} (got {found})")
+    v31_results = re.findall(
+        r"^Verified using v3\.1 scheme \(APK Signature Scheme v3\.1\):\s*(true|false)\s*$",
+        output,
+        re.MULTILINE,
+    )
+    v31_verified = v31_results == ["true"]
     counts = re.findall(r"^Number of signers:\s*(\d+)\s*$", output, re.MULTILINE)
     if counts != ["1"]:
         raise VerificationError("QA APK must have exactly one signer")
     matches = re.findall(
-        r"^(?:Signer #([1-9][0-9]*)|V[1-4](?:\.\d+)? Signer(?: #([1-9][0-9]*))?)"
-        r": certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$",
+        r"^(?:Signer #([1-9][0-9]*)|V([1-4](?:\.\d+)?) Signer(?: #([1-9][0-9]*))?)"
+        r":\s*(?:\(([^)]*)\)\s*)?certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$",
         output,
         re.MULTILINE,
     )
-    fingerprints = set()
-    for legacy_index, scheme_index, digest in matches:
+    fingerprints = []
+    by_scheme = {}
+    for legacy_index, scheme_ver, scheme_index, sdk_range, digest in matches:
         if (legacy_index or scheme_index or "1") != "1":
             raise VerificationError("QA APK reports more than one signer")
         normalized = digest.replace(":", "").lower()
         if not re.fullmatch(r"[0-9a-f]{64}", normalized):
             raise VerificationError("apksigner returned an invalid certificate SHA-256")
-        fingerprints.add(normalized)
-    if len(fingerprints) != 1:
-        raise VerificationError("apksigner must report one unambiguous signing certificate")
-    return fingerprints.pop()
+        if normalized not in fingerprints:
+            fingerprints.append(normalized)
+        if scheme_ver:
+            by_scheme[scheme_ver] = (normalized, sdk_range or "")
+    if len(fingerprints) == 1:
+        cert = fingerprints[0]
+        return {"certificateSha256": cert, "certificateLineage": [cert], "rotated": False}
+    if (
+        v31_verified
+        and "3.1" in by_scheme
+        and "3.0" in by_scheme
+        and set(by_scheme.keys()) <= {"3.0", "3.1"}
+    ):
+        v31_cert, v31_range = by_scheme["3.1"]
+        v30_cert, v30_range = by_scheme["3.0"]
+        if "minSdkVersion=" in v31_range and "minSdkVersion=" in v30_range and v31_cert != v30_cert:
+            return {
+                "certificateSha256": v31_cert,
+                "certificateLineage": [v30_cert, v31_cert],
+                "rotated": True,
+            }
+    raise VerificationError("apksigner must report one unambiguous signing certificate")
+
+
+def parse_signer(output):
+    """Return the active signing certificate SHA-256 digest from apksigner verify output."""
+    return parse_signing_info(output)["certificateSha256"]
+
+
+def parse_lineage(output):
+    """Parse ordered signing certificate SHA-256 digests from apksigner lineage --print-certs."""
+    matches = re.findall(
+        r"^Signer #([1-9][0-9]*) in lineage certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$",
+        output,
+        re.MULTILINE,
+    )
+    if len(matches) < 2:
+        raise VerificationError("apksigner lineage did not report at least two certificates")
+    lineage = []
+    for expected_idx, (idx_str, digest) in enumerate(matches, start=1):
+        if int(idx_str) != expected_idx:
+            raise VerificationError("apksigner lineage signers are out of order")
+        normalized = digest.replace(":", "").lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", normalized):
+            raise VerificationError("apksigner lineage returned an invalid certificate SHA-256")
+        lineage.append(normalized)
+    return lineage
 
 
 def file_digest(path):
@@ -149,7 +207,7 @@ def inspect_apk(apk, build_tools):
     if not apk.is_file():
         raise VerificationError("APK does not exist or is not a regular file: " + str(apk))
     before = file_digest(apk)
-    signer = parse_signer(
+    signing_info = parse_signing_info(
         run_tool(
             build_tools / "apksigner",
             "verify",
@@ -160,6 +218,22 @@ def inspect_apk(apk, build_tools):
             apk,
         )
     )
+    lineage = signing_info["certificateLineage"]
+    if signing_info["rotated"]:
+        lineage = parse_lineage(
+            run_tool(
+                build_tools / "apksigner",
+                "lineage",
+                "--print-certs",
+                "--in",
+                apk,
+            )
+        )
+        if lineage[-1] != signing_info["certificateSha256"]:
+            raise VerificationError("APK v3.1 signer does not match the newest lineage certificate")
+        for ancestor in signing_info["certificateLineage"]:
+            if ancestor not in lineage:
+                raise VerificationError("APK v3.0 signer is missing from the verified signing lineage")
     identity = parse_badging(run_tool(build_tools / "aapt2", "dump", "badging", apk))
     if file_digest(apk) != before:
         raise VerificationError("APK changed while being verified: " + str(apk))
@@ -168,7 +242,8 @@ def inspect_apk(apk, build_tools):
         **identity,
         "sizeBytes": before[0],
         "sha256": before[1],
-        "certificateSha256": signer,
+        "certificateSha256": signing_info["certificateSha256"],
+        "certificateLineage": lineage,
         "signatureVerified": True,
     }
 
@@ -272,7 +347,7 @@ def verify_qa(apk, baseline_apk, version_name, version_code, build_tools, channe
         if (not isinstance(qa_metadata, dict) or qa_metadata.get('channel') != 'qa' or
                 qa_metadata.get('packageName') not in trusted_qa_packages or qa_metadata.get('signatureVerified') is not True or
                 qa_metadata.get('debuggable') is not False or
-                qa_metadata.get('certificateSha256') != EXPECTED_CERTIFICATE_SHA256 or
+                qa_metadata.get('certificateSha256') not in TRUSTED_CERTIFICATES_SHA256 or
                 not re.fullmatch(r'[0-9a-f]{40}', str(qa_metadata.get('sourceRevision', ''))) or
                 not re.fullmatch(r'[0-9a-f]{64}', str(qa_metadata.get('sha256', '')))):
             raise VerificationError('Stable verification requires trusted signed QA metadata from preparation')
@@ -300,10 +375,10 @@ def verify_qa(apk, baseline_apk, version_name, version_code, build_tools, channe
         if artifact["debuggable"]:
             variant = 'Qa' if channel == 'qa' else 'Release'
             raise VerificationError(f"{label} APK is debuggable; deliver the release-signed {variant} variant")
-        if artifact["certificateSha256"] != EXPECTED_CERTIFICATE_SHA256:
+        if artifact["certificateSha256"] not in TRUSTED_CERTIFICATES_SHA256:
             signer_channel = 'QA' if channel == 'qa' else 'release'
             raise VerificationError(f"{label} signing certificate does not match the durable Expressive {signer_channel} signer")
-    if baseline is not None and candidate["certificateSha256"] != baseline["certificateSha256"]:
+    if baseline is not None and baseline["certificateSha256"] not in candidate.get("certificateLineage", [candidate["certificateSha256"]]):
         raise VerificationError("Candidate signing certificate differs from the delivered baseline")
     if candidate["versionName"] != version_name or candidate["versionCode"] != version_code:
         raise VerificationError(

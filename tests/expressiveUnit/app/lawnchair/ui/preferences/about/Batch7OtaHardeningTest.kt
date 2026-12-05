@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.job.JobScheduler
 import android.content.ActivityNotFoundException
 import android.content.Context
+import com.android.launcher3.R
 import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.util.getApkVersionComparison
 import com.google.common.truth.Truth.assertThat
@@ -137,7 +138,8 @@ class Batch7OtaHardeningTest {
             try {
                 repo.checkForUpdate()
                 awaitCondition(timeoutMs = 5_000L) { repo.updateState.value is UpdateState.Failed }
-                assertThat(repo.updateState.value).isEqualTo(UpdateState.Failed)
+                assertThat(repo.updateState.value)
+                    .isEqualTo(UpdateState.Failed(UpdateFailureReason.CHECK_FAILED))
             } finally {
                 repo.close()
             }
@@ -268,7 +270,8 @@ class Batch7OtaHardeningTest {
 
             repo.installUpdate(downloadedFile, forceInstall = true)
             awaitCondition(timeoutMs = 5_000L) { repo.updateState.value is UpdateState.Failed }
-            assertThat(repo.updateState.value).isEqualTo(UpdateState.Failed)
+            assertThat(repo.updateState.value)
+                .isEqualTo(UpdateState.Failed(UpdateFailureReason.INSTALL_FAILED))
         } finally {
             repo.close()
             ioExecutor.shutdownNow()
@@ -322,6 +325,8 @@ class Batch7OtaHardeningTest {
 
             repo.installUpdate(downloadedFile, forceInstall = true)
             awaitCondition(timeoutMs = 5_000L) { repo.updateState.value is UpdateState.Failed }
+            assertThat(repo.updateState.value)
+                .isEqualTo(UpdateState.Failed(UpdateFailureReason.VERIFICATION_FAILED))
             assertThat(launchAttempts.get()).isEqualTo(0)
             assertThat(downloadedFile.exists()).isFalse()
         } finally {
@@ -489,6 +494,107 @@ class Batch7OtaHardeningTest {
         ).inOrder()
     }
 
+    @Test
+    fun updateFailureMessageRes_mapsEveryFailureReasonToDistinctString() {
+        val mapped = UpdateFailureReason.entries.map { reason ->
+            reason to updateFailureMessageRes(reason)
+        }
+        assertThat(mapped.toMap()).containsExactly(
+            UpdateFailureReason.CHECK_FAILED,
+            R.string.update_check_failed,
+            UpdateFailureReason.DOWNLOAD_FAILED,
+            R.string.update_download_failed,
+            UpdateFailureReason.VERIFICATION_FAILED,
+            R.string.update_verification_failed,
+            UpdateFailureReason.SIGNATURE_MISMATCH,
+            R.string.update_signature_mismatch,
+            UpdateFailureReason.INSTALL_FAILED,
+            R.string.update_install_failed,
+        )
+        assertThat(mapped.map { it.second }.toSet()).hasSize(UpdateFailureReason.entries.size)
+    }
+
+    @Test
+    fun downloadUpdate_emitsSpecificFailureReasonsForNetworkHashAndSignatureMismatch() {
+        val expectedBranch = "${context.getApkVersionComparison().first[0]}-dev"
+        val validPayload = "valid-payload-bytes".toByteArray()
+        val validHash = sha256Hex(validPayload)
+
+        fun nightlyRelease(size: Long = validPayload.size.toLong()) = listOf(
+            GitHubRelease(
+                tagName = "nightly",
+                targetCommitish = expectedBranch,
+                assets = listOf(
+                    GitHubRelease.GitHubAsset(
+                        name = "Lawnchair.Debug.Nightly-CI_999999-abcdef1.apk",
+                        browserDownloadUrl = "https://github.com/LawnchairLauncher/lawnchair/releases/download/nightly/app.apk",
+                        digest = "sha256:$validHash",
+                        size = size,
+                    ),
+                ),
+            ),
+        )
+
+        // 1. Network/stream failure -> DOWNLOAD_FAILED
+        val networkRepo = NightlyBuildsRepository(
+            applicationContext = context,
+            api = FakeGitHubService(
+                releases = nightlyRelease(),
+                downloadFailure = java.io.IOException("connection reset"),
+            ),
+        )
+        try {
+            networkRepo.checkForUpdate()
+            awaitCondition(timeoutMs = 5_000L) { networkRepo.updateState.value is UpdateState.Available }
+            networkRepo.downloadUpdate()
+            awaitCondition(timeoutMs = 5_000L) { networkRepo.updateState.value is UpdateState.Failed }
+            assertThat(networkRepo.updateState.value)
+                .isEqualTo(UpdateState.Failed(UpdateFailureReason.DOWNLOAD_FAILED))
+        } finally {
+            networkRepo.close()
+        }
+
+        // 2. Digest mismatch -> VERIFICATION_FAILED
+        val badHashPayload = "corrupted-payload".toByteArray()
+        val hashRepo = NightlyBuildsRepository(
+            applicationContext = context,
+            api = FakeGitHubService(
+                releases = nightlyRelease(size = badHashPayload.size.toLong()),
+                downloadBytes = badHashPayload,
+            ),
+        )
+        try {
+            hashRepo.checkForUpdate()
+            awaitCondition(timeoutMs = 5_000L) { hashRepo.updateState.value is UpdateState.Available }
+            hashRepo.downloadUpdate()
+            awaitCondition(timeoutMs = 5_000L) { hashRepo.updateState.value is UpdateState.Failed }
+            assertThat(hashRepo.updateState.value)
+                .isEqualTo(UpdateState.Failed(UpdateFailureReason.VERIFICATION_FAILED))
+        } finally {
+            hashRepo.close()
+        }
+
+        // 3. Signing mismatch -> SIGNATURE_MISMATCH
+        val sigRepo = NightlyBuildsRepository(
+            applicationContext = context,
+            api = FakeGitHubService(
+                releases = nightlyRelease(),
+                downloadBytes = validPayload,
+            ),
+            apkResultValidator = { _, _, _, _ -> ApkValidationResult.SIGNATURE_MISMATCH },
+        )
+        try {
+            sigRepo.checkForUpdate()
+            awaitCondition(timeoutMs = 5_000L) { sigRepo.updateState.value is UpdateState.Available }
+            sigRepo.downloadUpdate()
+            awaitCondition(timeoutMs = 5_000L) { sigRepo.updateState.value is UpdateState.Failed }
+            assertThat(sigRepo.updateState.value)
+                .isEqualTo(UpdateState.Failed(UpdateFailureReason.SIGNATURE_MISMATCH))
+        } finally {
+            sigRepo.close()
+        }
+    }
+
     private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (System.nanoTime() < deadline) {
@@ -506,6 +612,7 @@ class Batch7OtaHardeningTest {
     private class FakeGitHubService(
         private val releases: List<GitHubRelease> = emptyList(),
         private val downloadBytes: ByteArray = ByteArray(0),
+        private val downloadFailure: Throwable? = null,
     ) : GitHubService {
         override suspend fun getReleases(): List<GitHubRelease> = releases
 
@@ -524,7 +631,9 @@ class Batch7OtaHardeningTest {
             head: String,
         ): GitHubCompareResponse = GitHubCompareResponse(emptyList(), 0, 0)
 
-        override suspend fun downloadFile(fileUrl: String): ResponseBody =
-            downloadBytes.toResponseBody("application/vnd.android.package-archive".toMediaType())
+        override suspend fun downloadFile(fileUrl: String): ResponseBody {
+            downloadFailure?.let { throw it }
+            return downloadBytes.toResponseBody("application/vnd.android.package-archive".toMediaType())
+        }
     }
 }

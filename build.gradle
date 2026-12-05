@@ -666,6 +666,33 @@ def verifyExpressiveDirectSigning = tasks.register("verifyExpressiveDirectSignin
     }
 }
 
+def expressiveV3RotationEnabled = providers.gradleProperty("expressiveV3Rotation").orElse("false").get().toBoolean()
+def signExpressiveV3RotatedApks = tasks.register("signExpressiveV3RotatedApks") {
+    group = "signing"
+    description = "Signs assembled Expressive release/QA APKs with the v3 key-rotation lineage."
+    onlyIf {
+        expressiveV3RotationEnabled || gradle.startParameter.taskNames.any { it.endsWith("signExpressiveV3RotatedApks") }
+    }
+    doLast {
+        def script = file("scripts/sign-expressive-v3-rotated.sh")
+        if (!script.isFile()) {
+            throw new GradleException("Missing v3 rotation signing script: ${script}")
+        }
+        def apkFiles = fileTree(layout.buildDirectory.dir("outputs/apk")) {
+            include "**/lawnWithQuickstepExpressive*/**/*.apk"
+            exclude "**/*-unsigned.apk"
+        }.files.sort { it.name }
+        if (apkFiles.isEmpty()) {
+            throw new GradleException("No assembled Expressive APKs found under build/outputs/apk")
+        }
+        apkFiles.each { apkFile ->
+            exec {
+                commandLine("bash", script.absolutePath, apkFile.absolutePath)
+            }
+        }
+    }
+}
+
 def expressiveReleaseManifest = layout.buildDirectory.file(
         "intermediates/merged_manifests/lawnWithQuickstepExpressiveRelease/" +
                 "processLawnWithQuickstepExpressiveReleaseManifest/AndroidManifest.xml",

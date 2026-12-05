@@ -136,14 +136,24 @@ sealed interface UpdateState {
      */
     data class Downloaded(val file: File) : UpdateState
 
-    /** An update download has failed. */
-    data object Failed : UpdateState
+    /** An update check, download, verification, or install handoff failed. */
+    data class Failed(
+        val reason: UpdateFailureReason = UpdateFailureReason.CHECK_FAILED,
+    ) : UpdateState
 
     /** An major update has detected. */
     data class MajorUpdate(val file: File) : UpdateState
 
     /** An major update has detected. */
     data class Disabled(val reason: UpdateDisabledReason) : UpdateState
+}
+
+enum class UpdateFailureReason {
+    CHECK_FAILED,
+    DOWNLOAD_FAILED,
+    VERIFICATION_FAILED,
+    SIGNATURE_MISMATCH,
+    INSTALL_FAILED,
 }
 
 /**

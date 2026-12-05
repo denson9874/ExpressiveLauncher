@@ -27,6 +27,8 @@ VERIFIED_DEVELOPER_NAME = "Daryl Denson"
 VERIFICATION_URL = f"https://play.google.com/console/u/0/developers/{VERIFIED_DEVELOPER_ID}/android-developer-verification"
 VERIFIED_CERT_SHA256 = "c14160306d5c059b3d119f15fb74e08c57cc272316e80b36e192c71dc9e4d0d2"
 VERIFIED_CERT_FORMATTED = "C1:41:60:30:6D:5C:05:9B:3D:11:9F:15:FB:74:E0:8C:57:CC:27:23:16:E8:0B:36:E1:92:C7:1D:C9:E4:D0:D2"
+DEVELOPER_CERT_SHA256 = "2aa9f1bf3dbd2d5bd27ad7516f1caf1b8a18e15f6d59858a37282784bb2acba7"
+TRUSTED_VERIFIED_CERTS = (VERIFIED_CERT_SHA256, DEVELOPER_CERT_SHA256)
 DEFAULT_PACKAGE_NAME = "dev.launcher.expressive.l3"
 ADI_REGISTRATION_TOKEN = "D333CTGWPQ5ACAAAAAAAAAAAAA"
 ADI_REGISTRATION_ASSET = "assets/adi-registration.properties"
@@ -66,9 +68,15 @@ def extract_cert_fingerprint_from_apk(apk_path: Path) -> str:
                 check=False,
                 timeout=30,
             )
-            matches = re.findall(
+            combined = res.stdout + res.stderr
+            v3_matches = re.findall(
+                r"^V3(?:\.\d+)? Signer:[^\n]*?certificate SHA-256 digest:\s*([0-9a-fA-F:]+)",
+                combined,
+                re.MULTILINE,
+            )
+            matches = v3_matches or re.findall(
                 r"certificate SHA-256 digest:\s*([0-9a-fA-F:]+)",
-                res.stdout + res.stderr,
+                combined,
             )
             if matches:
                 normalized = matches[0].replace(":", "").lower().strip()
@@ -133,20 +141,26 @@ def format_fingerprint(sha256_hex: str) -> str:
 def verify_package(
     apk_path: Path | None,
     package_name: str = DEFAULT_PACKAGE_NAME,
-    expected_cert: str = VERIFIED_CERT_SHA256,
+    expected_cert: str | None = None,
 ) -> dict:
-    cert_sha256 = expected_cert.replace(":", "").lower()
+    if expected_cert is not None:
+        allowed_certs = (expected_cert.replace(":", "").lower(),)
+    else:
+        allowed_certs = TRUSTED_VERIFIED_CERTS
+    cert_sha256 = allowed_certs[0]
     apk_info = {}
 
     if apk_path and apk_path.is_file():
         file_hash = hashlib.sha256(apk_path.read_bytes()).hexdigest()
         file_size = apk_path.stat().st_size
         extracted_cert = extract_cert_fingerprint_from_apk(apk_path)
-        if extracted_cert != cert_sha256:
+        if extracted_cert not in allowed_certs:
+            expected_display = " or ".join(format_fingerprint(c) for c in allowed_certs)
             raise VerificationError(
                 f"Signing certificate mismatch! APK has {format_fingerprint(extracted_cert)}, "
-                f"expected verified developer certificate {format_fingerprint(cert_sha256)}"
+                f"expected verified developer certificate {expected_display}"
             )
+        cert_sha256 = extracted_cert
         # Verify presence of adi-registration.properties and token
         with zipfile.ZipFile(apk_path, "r") as z:
             names = z.namelist()

@@ -33,21 +33,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+internal enum class ApkValidationResult {
+    VALID,
+    VERIFICATION_FAILED,
+    SIGNATURE_MISMATCH,
+    ;
+
+    fun toFailureReason(): UpdateFailureReason = when (this) {
+        VALID -> UpdateFailureReason.VERIFICATION_FAILED
+        VERIFICATION_FAILED -> UpdateFailureReason.VERIFICATION_FAILED
+        SIGNATURE_MISMATCH -> UpdateFailureReason.SIGNATURE_MISMATCH
+    }
+}
+
 internal class NightlyBuildsRepository(
     val applicationContext: Context,
     val api: GitHubService,
     expressiveUpdateConfig: ExpressiveUpdateConfig? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
-    private val apkValidator: (File, UpdateState.Available, Boolean, Boolean) -> Boolean =
-        { file, update, isExpressive, verifyBytes ->
-            applicationContext.validateUpdateApk(
-                apkFile = file,
-                update = update,
-                isExpressiveChannel = isExpressive,
-                verifyBytes = verifyBytes,
-            )
-        },
+    private val apkValidator: ((File, UpdateState.Available, Boolean, Boolean) -> Boolean)? = null,
+    private val apkResultValidator: ((File, UpdateState.Available, Boolean, Boolean) -> ApkValidationResult)? = null,
     private val canInstallPackages: () -> Boolean = { applicationContext.hasInstallPermission() },
     private val installerLauncher: (File) -> Unit = { file ->
         applicationContext.launchApkInstaller(file)
@@ -64,6 +70,35 @@ internal class NightlyBuildsRepository(
     private var validatedDownload: ValidatedDownload? = null
     private var completedDownload: File? = null
     private val installerFiles = mutableSetOf<File>()
+
+    private sealed interface DownloadOutcome {
+        data class Success(val file: File) : DownloadOutcome
+        data class Failure(val reason: UpdateFailureReason) : DownloadOutcome
+    }
+
+    private fun validateCandidateApk(
+        file: File,
+        update: UpdateState.Available,
+        isExpressive: Boolean,
+        verifyBytes: Boolean,
+    ): ApkValidationResult {
+        apkResultValidator?.let { validator ->
+            return validator(file, update, isExpressive, verifyBytes)
+        }
+        apkValidator?.let { validator ->
+            return if (validator(file, update, isExpressive, verifyBytes)) {
+                ApkValidationResult.VALID
+            } else {
+                ApkValidationResult.VERIFICATION_FAILED
+            }
+        }
+        return applicationContext.validateUpdateApkWithReason(
+            apkFile = file,
+            update = update,
+            isExpressiveChannel = isExpressive,
+            verifyBytes = verifyBytes,
+        )
+    }
 
     private data class ValidatedDownload(
         val file: File,
@@ -113,7 +148,7 @@ internal class NightlyBuildsRepository(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to check for update", e)
-                publishState(generation, UpdateState.Failed)
+                publishState(generation, UpdateState.Failed(UpdateFailureReason.CHECK_FAILED))
             }
         }
     }
@@ -199,7 +234,7 @@ internal class NightlyBuildsRepository(
         if (asset != null && latestBuildNumber > currentBuildNumber) {
             if (!isValidNightlyAsset(asset.browserDownloadUrl, asset.sha256Hash)) {
                 Log.e(TAG, "Rejected nightly update asset without secure HTTPS URL or valid SHA-256 digest")
-                publishState(generation, UpdateState.Failed)
+                publishState(generation, UpdateState.Failed(UpdateFailureReason.CHECK_FAILED))
                 return
             }
             val commitList = getCommitsSinceCurrentVersion()
@@ -238,15 +273,18 @@ internal class NightlyBuildsRepository(
         runningJob = coroutineScope.launch(ioDispatcher) {
             var downloadedFile: File? = null
             try {
-                val file = downloadApk(currentState, config) { progress ->
+                val outcome = downloadApk(currentState, config) { progress ->
                     publishState(generation, UpdateState.Downloading(progress))
                 }
-                downloadedFile = file
                 currentCoroutineContext().ensureActive()
-                if (file == null) {
-                    publishState(generation, UpdateState.Failed)
-                    return@launch
+                val file = when (outcome) {
+                    is DownloadOutcome.Success -> outcome.file
+                    is DownloadOutcome.Failure -> {
+                        publishState(generation, UpdateState.Failed(outcome.reason))
+                        return@launch
+                    }
                 }
+                downloadedFile = file
                 requests.withCurrent(generation) {
                     completedDownload = file
                     validatedDownload = ValidatedDownload(file, currentState, generation, config, selectionRevision)
@@ -258,7 +296,7 @@ internal class NightlyBuildsRepository(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Download failed", e)
-                publishState(generation, UpdateState.Failed)
+                publishState(generation, UpdateState.Failed(UpdateFailureReason.DOWNLOAD_FAILED))
             } finally {
                 if (!requests.isCurrent(generation)) downloadedFile?.let(::deleteUnlessHandedToInstaller)
             }
@@ -278,14 +316,14 @@ internal class NightlyBuildsRepository(
         installJob?.cancel()
         installJob = coroutineScope.launch(ioDispatcher) {
             currentCoroutineContext().ensureActive()
-            val isValid = runCatching {
-                apkValidator(file, download.update, download.config != null, true)
+            val validationResult = runCatching {
+                validateCandidateApk(file, download.update, download.config != null, true)
             }.getOrElse {
                 Log.e(TAG, "Unable to revalidate the downloaded APK", it)
-                false
+                ApkValidationResult.VERIFICATION_FAILED
             }
             currentCoroutineContext().ensureActive()
-            if (!isValid) {
+            if (validationResult != ApkValidationResult.VALID) {
                 synchronized(requests) {
                     if (
                         activeInstallGeneration == installGeneration &&
@@ -293,7 +331,7 @@ internal class NightlyBuildsRepository(
                         validatedDownload == download
                     ) {
                         discardCompletedDownload()
-                        updateState.update { UpdateState.Failed }
+                        updateState.update { UpdateState.Failed(validationResult.toFailureReason()) }
                     }
                 }
                 return@launch
@@ -325,7 +363,7 @@ internal class NightlyBuildsRepository(
                                 applicationContext.requestInstallPermission()
                             } catch (e: ActivityNotFoundException) {
                                 Log.e(TAG, "No activity available to grant install permission", e)
-                                updateState.update { UpdateState.Failed }
+                                updateState.update { UpdateState.Failed(UpdateFailureReason.INSTALL_FAILED) }
                             }
                             return@installer
                         }
@@ -334,7 +372,7 @@ internal class NightlyBuildsRepository(
                             installerFiles += file
                         } catch (e: ActivityNotFoundException) {
                             Log.e(TAG, "No package installer activity available for update APK", e)
-                            updateState.update { UpdateState.Failed }
+                            updateState.update { UpdateState.Failed(UpdateFailureReason.INSTALL_FAILED) }
                         }
                     }
                     if (download.config != null) {
@@ -389,15 +427,15 @@ internal class NightlyBuildsRepository(
         update: UpdateState.Available,
         config: ExpressiveUpdateConfig?,
         onProgress: (Float) -> Unit,
-    ): File? {
+    ): DownloadOutcome {
         if (!isSecureHttpsUrl(update.url)) {
             Log.e(TAG, "Refusing to download APK from non-HTTPS or unsafe URL")
-            return null
+            return DownloadOutcome.Failure(UpdateFailureReason.DOWNLOAD_FAILED)
         }
         val expectedSha256 = update.expectedSha256
         if (!isValidSha256Hex(expectedSha256)) {
             Log.e(TAG, "Refusing to download APK without a valid expected SHA-256 digest")
-            return null
+            return DownloadOutcome.Failure(UpdateFailureReason.VERIFICATION_FAILED)
         }
         val apkDir = applicationContext.cacheDir.toPath().resolve("updates").createDirectories().toFile()
         val keepFiles = synchronized(requests) { installerFiles.toSet() }
@@ -412,7 +450,7 @@ internal class NightlyBuildsRepository(
                     ?: -1L
                 if (totalBytes <= 0L || totalBytes > MAX_UPDATE_APK_BYTES) {
                     Log.e(TAG, "APK size ($totalBytes) is invalid or exceeds ceiling ($MAX_UPDATE_APK_BYTES)")
-                    return null
+                    return DownloadOutcome.Failure(UpdateFailureReason.DOWNLOAD_FAILED)
                 }
                 val maxAllowedBytes = update.expectedSizeBytes
                     ?.coerceAtMost(MAX_UPDATE_APK_BYTES)
@@ -429,7 +467,7 @@ internal class NightlyBuildsRepository(
                             bytesDownloaded += bytesRead
                             if (bytesDownloaded > maxAllowedBytes) {
                                 Log.e(TAG, "APK exceeds allowed size ($maxAllowedBytes bytes)")
-                                return null
+                                return DownloadOutcome.Failure(UpdateFailureReason.DOWNLOAD_FAILED)
                             }
                             output.write(buffer, 0, bytesRead)
                             messageDigest.update(buffer, 0, bytesRead)
@@ -441,21 +479,24 @@ internal class NightlyBuildsRepository(
                 val hash = messageDigest.digest().joinToString("") { "%02x".format(it) }
                 if (!hash.equals(expectedSha256, ignoreCase = true)) {
                     Log.e(TAG, "SHA256 verification failed")
-                    return null
+                    return DownloadOutcome.Failure(UpdateFailureReason.VERIFICATION_FAILED)
                 }
                 if (update.expectedSizeBytes != null && apkFile.length() != update.expectedSizeBytes) {
                     Log.e(TAG, "APK size verification failed")
-                    return null
+                    return DownloadOutcome.Failure(UpdateFailureReason.VERIFICATION_FAILED)
                 }
-                if (!apkValidator(apkFile, update, config != null, false)) return null
+                val validationResult = validateCandidateApk(apkFile, update, config != null, false)
+                if (validationResult != ApkValidationResult.VALID) {
+                    return DownloadOutcome.Failure(validationResult.toFailureReason())
+                }
                 verified = true
-                return apkFile
+                return DownloadOutcome.Success(apkFile)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "APK download failed", e)
-            return null
+            return DownloadOutcome.Failure(UpdateFailureReason.DOWNLOAD_FAILED)
         } finally {
             if (!verified) apkFile.delete()
         }
@@ -520,24 +561,40 @@ internal fun Context.validateUpdateApk(
     update: UpdateState.Available,
     isExpressiveChannel: Boolean = true,
     verifyBytes: Boolean = false,
-): Boolean {
-    if (!apkFile.isFile) return false
+): Boolean = validateUpdateApkWithReason(
+    apkFile = apkFile,
+    update = update,
+    isExpressiveChannel = isExpressiveChannel,
+    verifyBytes = verifyBytes,
+) == ApkValidationResult.VALID
+
+internal fun Context.validateUpdateApkWithReason(
+    apkFile: File,
+    update: UpdateState.Available,
+    isExpressiveChannel: Boolean = true,
+    verifyBytes: Boolean = false,
+): ApkValidationResult {
+    if (!apkFile.isFile) return ApkValidationResult.VERIFICATION_FAILED
     val expectedSha256 = update.expectedSha256
     if (!isValidSha256Hex(expectedSha256)) {
         Log.e("UpdateCheck", "Update metadata is missing a valid SHA-256 digest")
-        return false
+        return ApkValidationResult.VERIFICATION_FAILED
     }
     if (verifyBytes) {
         if (update.expectedSizeBytes != null && apkFile.length() != update.expectedSizeBytes) {
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
         val hash = computeFileSha256(apkFile)
-        if (!hash.equals(expectedSha256, ignoreCase = true)) return false
+        if (!hash.equals(expectedSha256, ignoreCase = true)) {
+            return ApkValidationResult.VERIFICATION_FAILED
+        }
     }
     val candidate = packageManager.getPackageArchiveInfo(
         apkFile.absolutePath,
         PackageManager.GET_SIGNING_CERTIFICATES,
-    ) ?: return false.also { Log.e("UpdateCheck", "Unable to parse downloaded APK") }
+    ) ?: return ApkValidationResult.VERIFICATION_FAILED.also {
+        Log.e("UpdateCheck", "Unable to parse downloaded APK")
+    }
     if (isExpressiveChannel) {
         if (
             (
@@ -548,30 +605,30 @@ internal fun Context.validateUpdateApk(
             candidate.packageName != update.expectedPackageName
         ) {
             Log.e("UpdateCheck", "Downloaded APK package does not match the update manifest")
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
         if (
             update.expectedVersionCode == null ||
             PackageInfoCompat.getLongVersionCode(candidate) != update.expectedVersionCode
         ) {
             Log.e("UpdateCheck", "Downloaded APK version does not match the update manifest")
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
     } else {
         if (candidate.packageName != packageName) {
             Log.e("UpdateCheck", "Downloaded nightly APK package does not match installed package")
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
         if (update.expectedPackageName != null && candidate.packageName != update.expectedPackageName) {
             Log.e("UpdateCheck", "Downloaded nightly APK package does not match expected package")
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
         if (
             update.expectedVersionCode != null &&
             PackageInfoCompat.getLongVersionCode(candidate) != update.expectedVersionCode
         ) {
             Log.e("UpdateCheck", "Downloaded nightly APK version does not match expected version")
-            return false
+            return ApkValidationResult.VERIFICATION_FAILED
         }
     }
 
@@ -581,13 +638,13 @@ internal fun Context.validateUpdateApk(
     )
     if (PackageInfoCompat.getLongVersionCode(candidate) < PackageInfoCompat.getLongVersionCode(installed)) {
         Log.e("UpdateCheck", "Downloaded APK would downgrade the installed app")
-        return false
+        return ApkValidationResult.VERIFICATION_FAILED
     }
     if (!signingLineageAccepts(installed.signingDigests(), candidate.signingDigests())) {
         Log.e("UpdateCheck", "Downloaded APK signing certificate does not match the installed app")
-        return false
+        return ApkValidationResult.SIGNATURE_MISMATCH
     }
-    return true
+    return ApkValidationResult.VALID
 }
 
 internal fun PackageInfo.signingDigests(): Set<String> {
