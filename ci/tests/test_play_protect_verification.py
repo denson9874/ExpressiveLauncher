@@ -52,6 +52,12 @@ class PlayProtectVerificationTests(unittest.TestCase):
         self.assertEqual(verify_tool.ADI_REGISTRATION_TOKEN, "D333CTGWPQ5ACAAAAAAAAAAAAA")
         self.assertEqual(verify_tool.ADI_REGISTRATION_ASSET, "assets/adi-registration.properties")
 
+    def test_trusted_verified_certs_includes_legacy_and_developer_keys(self):
+        self.assertEqual(
+            verify_tool.TRUSTED_VERIFIED_CERTS,
+            (verify_tool.VERIFIED_CERT_SHA256, verify_tool.DEVELOPER_CERT_SHA256),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

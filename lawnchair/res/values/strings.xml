@@ -681,6 +681,10 @@
     <string name="contributor_status_active">Active</string>
 
     <string name="update_check_failed">Failed to check for updates</string>
+    <string name="update_download_failed">Failed to download update</string>
+    <string name="update_verification_failed">Downloaded update failed verification</string>
+    <string name="update_signature_mismatch">Update signing key does not match the installed app</string>
+    <string name="update_install_failed">Unable to open the package installer</string>
     <string name="major_update_label">Update to major version?</string>
     <string name="major_update_description">You are updating from version <xliff:g example="15" id="current_major_version">%1$s</xliff:g>. This newer version is a major update and may be less stable.</string>
 

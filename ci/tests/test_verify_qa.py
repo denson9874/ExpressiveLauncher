@@ -404,5 +404,60 @@ class CoreVariantTests(ReleaseContractTests.__base__):
             verify.verify_qa(self.apk, self.baseline, "1.0.8", 9, self.tools, variant="lite")
 
 
+DEV_CERT = verify.DEVELOPER_CERTIFICATE_SHA256
+
+
+def rotated_signing(old_cert=CERT, new_cert=DEV_CERT):
+    return (
+        "Verifies\n"
+        "Verified using v1 scheme (JAR signing): true\n"
+        "Verified using v2 scheme (APK Signature Scheme v2): true\n"
+        "Verified using v3 scheme (APK Signature Scheme v3): true\n"
+        "Verified using v3.1 scheme (APK Signature Scheme v3.1): true\n"
+        "Number of signers: 1\n"
+        f"V3.1 Signer: (minSdkVersion=33, maxSdkVersion=2147483647) certificate SHA-256 digest: {new_cert}\n"
+        f"V3.0 Signer: (minSdkVersion=24, maxSdkVersion=32) certificate SHA-256 digest: {old_cert}\n"
+    )
+
+
+def rotated_lineage_output(old_cert=CERT, new_cert=DEV_CERT):
+    return (
+        f"Signer #1 in lineage certificate SHA-256 digest: {old_cert}\n"
+        f"Signer #2 in lineage certificate SHA-256 digest: {new_cert}\n"
+    )
+
+
+class V3RotationTests(ReleaseContractTests.__base__):
+    setUp = ReleaseContractTests.setUp
+
+    def run_fixture(self, command, **kwargs):
+        exe = Path(command[0]).name
+        target = Path(command[-1]).name
+        if exe == "apksigner" and command[1] == "lineage":
+            self.commands.append(command)
+            return subprocess.CompletedProcess(command, 0, self.lineage_responses[target], "")
+        return ReleaseContractTests.run_fixture(self, command, **kwargs)
+
+    def test_v3_rotated_candidate_upgrades_legacy_baseline(self):
+        self.lineage_responses = {self.apk.name: rotated_lineage_output()}
+        with patch.dict(self.responses, {("apksigner", self.apk.name): rotated_signing()}):
+            with patch.object(verify.subprocess, "run", side_effect=self.run_fixture):
+                metadata = verify.verify_qa(self.apk, self.baseline, "1.0.8", 9, self.tools)
+        self.assertEqual(DEV_CERT, metadata["certificateSha256"])
+        self.assertEqual([CERT, DEV_CERT], metadata["certificateLineage"])
+        self.assertTrue(metadata["baseline"]["signerMatches"])
+
+    def test_unrotated_developer_candidate_cannot_upgrade_legacy_baseline(self):
+        with patch.dict(self.responses, {("apksigner", self.apk.name): signing(DEV_CERT)}):
+            with patch.object(verify.subprocess, "run", side_effect=self.run_fixture):
+                with self.assertRaisesRegex(verify.VerificationError, "Candidate signing certificate differs"):
+                    verify.verify_qa(self.apk, self.baseline, "1.0.8", 9, self.tools)
+
+    def test_v3_and_v2_mismatch_without_v31_rotation_is_rejected(self):
+        ambiguous = signing() + f"V3.0 Signer: certificate SHA-256 digest: {DEV_CERT}\n"
+        with self.assertRaisesRegex(verify.VerificationError, "unambiguous signing certificate"):
+            verify.parse_signer(ambiguous)
+
+
 if __name__ == "__main__":
     unittest.main()
