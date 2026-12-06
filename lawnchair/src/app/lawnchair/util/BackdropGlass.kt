@@ -18,6 +18,7 @@ import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.children
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.theme.PureBlackTheme
 import com.android.launcher3.Utilities
 import com.android.systemui.shared.system.BlurUtils
 import java.lang.reflect.Method
@@ -60,16 +61,19 @@ object BackdropGlass {
         blurSupported = BlurUtils.supportsBlursOnWindows(),
         blurAllowed = context.getSystemService(WindowManager::class.java)
             ?.isCrossWindowBlurEnabled == true,
+        pureBlackDark = PureBlackTheme.isEnabled(context) && Utilities.isDarkTheme(context),
     )
 
-    /** Battery Saver and "Allow window-level blurs" switch glass off along with other blurs. */
+    /** Battery Saver, Pure Black Dark mode, and "Allow window-level blurs" switch glass off. */
     @JvmStatic
+    @JvmOverloads
     fun isEnabled(
         sdkSupported: Boolean,
         prefEnabled: Boolean,
         blurSupported: Boolean,
         blurAllowed: Boolean,
-    ): Boolean = sdkSupported && prefEnabled && blurSupported && blurAllowed
+        pureBlackDark: Boolean = false,
+    ): Boolean = sdkSupported && prefEnabled && blurSupported && blurAllowed && !pureBlackDark
 
     /** Frosts what is behind [view], clipped to its outline, over an optional opaque [base]. */
     @JvmStatic

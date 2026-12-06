@@ -65,28 +65,6 @@ class TaskMenuViewWithArrow<T> : ArrowPopup<T> where T : RecentsViewContainer, T
         }
     }
 
-    constructor(context: Context) : super(context)
-
-    constructor(context: Context, attrs: AttributeSet) : super(context, attrs)
-
-    constructor(
-        context: Context,
-        attrs: AttributeSet,
-        defStyleAttr: Int
-    ) : super(context, attrs, defStyleAttr)
-
-    init {
-        clipToOutline = true
-
-        shouldScaleArrow = true
-        mIsArrowRotated = true
-        // This synchronizes the arrow and menu to open at the same time
-        mOpenChildFadeStartDelay = mOpenFadeStartDelay
-        mOpenChildFadeDuration = mOpenFadeDuration
-        mCloseFadeStartDelay = mCloseChildFadeStartDelay
-        mCloseFadeDuration = mCloseChildFadeDuration
-    }
-
     private var alignedOptionIndex: Int = 0
     private val extraSpaceForRowAlignment: Int
         get() = optionMeasuredHeight * alignedOptionIndex
@@ -108,6 +86,28 @@ class TaskMenuViewWithArrow<T> : ArrowPopup<T> where T : RecentsViewContainer, T
     private var scrim: View? = null
     private val scrimAlpha = 0.8f
     private var onClosedCallback: Runnable? = null
+
+    constructor(context: Context) : super(context)
+
+    constructor(context: Context, attrs: AttributeSet) : super(context, attrs)
+
+    constructor(
+        context: Context,
+        attrs: AttributeSet,
+        defStyleAttr: Int
+    ) : super(context, attrs, defStyleAttr)
+
+    init {
+        clipToOutline = true
+
+        shouldScaleArrow = true
+        mIsArrowRotated = true
+        // This synchronizes the arrow and menu to open at the same time
+        mOpenChildFadeStartDelay = mOpenFadeStartDelay
+        mOpenChildFadeDuration = mOpenFadeDuration
+        mCloseFadeStartDelay = mCloseChildFadeStartDelay
+        mCloseFadeDuration = mCloseChildFadeDuration
+    }
 
     override fun isOfType(type: Int): Boolean = type and TYPE_TASK_MENU != 0
 

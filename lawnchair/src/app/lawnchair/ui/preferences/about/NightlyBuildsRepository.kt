@@ -279,6 +279,7 @@ internal class NightlyBuildsRepository(
                 currentCoroutineContext().ensureActive()
                 val file = when (outcome) {
                     is DownloadOutcome.Success -> outcome.file
+
                     is DownloadOutcome.Failure -> {
                         publishState(generation, UpdateState.Failed(outcome.reason))
                         return@launch

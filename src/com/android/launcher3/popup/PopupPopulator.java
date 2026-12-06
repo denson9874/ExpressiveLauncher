@@ -137,11 +137,13 @@ public class PopupPopulator {
                 final ShortcutInfo shortcut = shortcuts.get(i);
                 final WorkspaceItemInfo si = new WorkspaceItemInfo(shortcut, context);
                 cache.getShortcutIcon(si, new CacheableShortcutInfo(shortcut, infoWrapper));
+                final android.graphics.drawable.Drawable tonalIcon =
+                        DeepShortcutView.tryBuildTonalShortcutIcon(context, shortcut);
                 si.rank = i;
                 si.container = CONTAINER_SHORTCUTS;
 
                 final DeepShortcutView view = shortcutViews.get(i);
-                uiHandler.post(() -> view.applyShortcutInfo(si, shortcut, container));
+                uiHandler.post(() -> view.applyShortcutInfo(si, shortcut, container, tonalIcon));
             }
         };
     }

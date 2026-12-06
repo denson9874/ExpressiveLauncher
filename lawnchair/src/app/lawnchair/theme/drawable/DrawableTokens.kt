@@ -68,7 +68,7 @@ object DrawableTokens {
 
     @JvmField
     val WidgetsBottomSheetBackground = ResourceDrawableToken<GradientDrawable>(R.drawable.bg_rounded_corner_bottom_sheet)
-        .setColor(ColorTokens.Surface)
+        .setColor(ColorTokens.SurfaceContainerLow)
 
     @JvmField
     val WidgetsListBackground = NewDrawable { context, scheme, uiColorMode ->
@@ -132,13 +132,13 @@ object DrawableTokens {
         val unselected = AppCompatResources.getDrawable(
             context,
             R.drawable.all_apps_tabs_background,
-        )
-        unselected?.setTint(ColorTokens.Surface.resolveColor(context, scheme, uiColorMode))
+        )?.mutate()
+        unselected?.setTint(ColorTokens.SurfaceContainer.resolveColor(context, scheme, uiColorMode))
 
         val selected = AppCompatResources.getDrawable(
             context,
             R.drawable.all_apps_tabs_background,
-        )
+        )?.mutate()
 
         // Prefer the user-selected tab color when set; otherwise the themed default.
         val selectedColor = AllAppsTabColors.selectedBackground(context, scheme, uiColorMode)

@@ -4,7 +4,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="@dimen/bg_popup_item_height"
-    android:paddingVertical="4dp"
-    android:elevation="2dp">
+    android:elevation="0dp">
     <include layout="@layout/system_shortcut_content"/>
 </com.android.launcher3.shortcuts.DeepShortcutView>

@@ -24,4 +24,5 @@
     android:gravity="end|center_vertical"
     android:elevation="@dimen/deep_shortcuts_elevation"
     android:tag="@string/popup_container_iterate_children"
+    android:clipToOutline="true"
     android:clipToPadding="true"/>

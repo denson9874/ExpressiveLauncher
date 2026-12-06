@@ -17,7 +17,9 @@
 package app.lawnchair.ui.theme
 
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.util.TypedValue
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -25,6 +27,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -34,12 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -95,6 +100,15 @@ fun LawnchairTheme(
 @Composable
 fun ComponentActivity.EdgeToEdge() {
     val darkTheme = isSelectedThemeDark
+    val surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
+
+    SideEffect {
+        val tv = TypedValue()
+        val isTranslucent = theme.resolveAttribute(android.R.attr.windowIsTranslucent, tv, true) && tv.data != 0
+        if (!isTranslucent) {
+            window.setBackgroundDrawable(ColorDrawable(surfaceColor))
+        }
+    }
 
     LaunchedEffect(darkTheme) {
         val barStyle = SystemBarStyle.auto(
@@ -113,7 +127,8 @@ fun ComponentActivity.EdgeToEdge() {
 internal fun shouldUseDynamicSystemColorScheme(
     sdkInt: Int,
     accentColor: ColorOption,
-): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && accentColor is ColorOption.SystemAccent
+): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+    (accentColor is ColorOption.SystemAccent || accentColor is ColorOption.Default)
 
 @Composable
 fun getColorScheme(darkTheme: Boolean): ColorScheme {

@@ -17,26 +17,27 @@ import app.lawnchair.theme.color.tokens.SystemSurfaceRole
  * Reads only public [Settings.Secure] keys so it remains 100% safe on unrooted Android 12-17
  * (`minSdk 31`) devices without privileged permissions.
  */
-internal object PureBlackTheme {
+object PureBlackTheme {
     const val SETTING_EOS_BLACK_THEME = "eos_black_theme"
     const val SETTING_BERRY_BLACK_THEME = "berry_black_theme"
 
     @ColorInt const val SURFACE = 0xFF000000.toInt()
 
-    @ColorInt const val SURFACE_CONTAINER_LOW = 0xFF0D0D0D.toInt()
+    @ColorInt const val SURFACE_CONTAINER_LOW = 0xFF101012.toInt()
 
-    @ColorInt const val SURFACE_CONTAINER = 0xFF141414.toInt()
+    @ColorInt const val SURFACE_CONTAINER = 0xFF141416.toInt()
 
-    @ColorInt const val SURFACE_CONTAINER_HIGH = 0xFF1C1C1C.toInt()
+    @ColorInt const val SURFACE_CONTAINER_HIGH = 0xFF18181B.toInt()
 
-    @ColorInt const val SURFACE_CONTAINER_HIGHEST = 0xFF242424.toInt()
+    @ColorInt const val SURFACE_CONTAINER_HIGHEST = 0xFF1C1C1F.toInt()
 
-    @ColorInt const val SURFACE_BRIGHT = 0xFF2C2C2C.toInt()
+    @ColorInt const val SURFACE_BRIGHT = 0xFF222226.toInt()
 
     @ColorInt const val OUTLINE = 0xFF8E9099.toInt()
 
-    @ColorInt const val OUTLINE_VARIANT = 0xFF3A3C42.toInt()
+    @ColorInt const val OUTLINE_VARIANT = 0xFF34343A.toInt()
 
+    @JvmStatic
     fun isEnabled(context: Context): Boolean {
         val resolver = context.contentResolver ?: return false
         return runCatching {
@@ -54,7 +55,7 @@ internal object PureBlackTheme {
         return colorScheme.copy(
             background = ComposeColor(SURFACE),
             surface = ComposeColor(SURFACE),
-            surfaceVariant = ComposeColor(SURFACE_CONTAINER_HIGHEST),
+            surfaceVariant = ComposeColor(SURFACE_CONTAINER_HIGH),
             surfaceTint = ComposeColor.Transparent,
             surfaceDim = ComposeColor(SURFACE),
             surfaceContainerLowest = ComposeColor(SURFACE),

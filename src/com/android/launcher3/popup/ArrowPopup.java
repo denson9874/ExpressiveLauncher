@@ -144,8 +144,10 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
     protected boolean mDeferContainerRemoval;
     protected boolean shouldScaleArrow = false;
     protected boolean mIsArrowRotated = false;
+    protected boolean mPreferBelow = false;
 
     private final GradientDrawable mRoundedTop;
+    private final GradientDrawable mRoundedMiddle;
     private final GradientDrawable mRoundedBottom;
 
     private RunnableList mOnCloseCallbacks = new RunnableList();
@@ -189,6 +191,10 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         mRoundedTop.setColor(popupPrimaryColor);
         mRoundedTop.setCornerRadii(new float[]{mOutlineRadius, mOutlineRadius, mOutlineRadius,
                 mOutlineRadius, smallerRadius, smallerRadius, smallerRadius, smallerRadius});
+
+        mRoundedMiddle = new GradientDrawable();
+        mRoundedMiddle.setColor(popupPrimaryColor);
+        mRoundedMiddle.setCornerRadius(smallerRadius);
 
         mRoundedBottom = new GradientDrawable();
         mRoundedBottom.setColor(popupPrimaryColor);
@@ -297,6 +303,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
                         if (colors != null) {
                             setChildColor(view, containerColor, colorAnimator);
                         }
+                        view.setClipToOutline(true);
                         assignMarginsAndBackgrounds(childGroup, backgroundColor);
                     }
                     continue;
@@ -316,7 +323,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
                         } else if (numVisibleShortcut == (totalVisibleShortcuts - 1)) {
                             view.setBackground(mRoundedBottom.getConstantState().newDrawable().mutate());
                         } else {
-                            view.setBackground(DrawableTokens.MiddleItemPrimary.resolve(getContext()).mutate());
+                            view.setBackground(mRoundedMiddle.getConstantState().newDrawable().mutate());
                         }
                         if (numVisibleShortcut < totalVisibleShortcuts - 1) {
                             mlp.bottomMargin = mChildContainerMargin;
@@ -455,6 +462,10 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
      */
     protected abstract void getTargetObjectLocation(Rect outPos);
 
+    public void setPreferBelow(boolean preferBelow) {
+        mPreferBelow = preferBelow;
+    }
+
     /**
      * Orients this container above or below the given icon, aligning with the left or right.
      *
@@ -518,12 +529,15 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
             }
         }
 
-        // Open above icon if there is room.
+        // Open above icon if there is room (unless caller prefers below and below fits).
         int iconHeight = mTempRect.height();
         int y = mTempRect.top - height;
-        mIsAboveIcon = y > dragLayer.getTop() + insets.top;
+        int belowY = mTempRect.top + iconHeight + extraVerticalSpace;
+        boolean canFitBelow = (belowY + getMeasuredHeight()) <= (dragLayer.getBottom() - insets.bottom);
+        boolean canFitAbove = y > dragLayer.getTop() + insets.top;
+        mIsAboveIcon = mPreferBelow ? (!canFitBelow && canFitAbove) : canFitAbove;
         if (!mIsAboveIcon) {
-            y = mTempRect.top + iconHeight + extraVerticalSpace;
+            y = belowY;
             height -= extraVerticalSpace;
         }
 
@@ -637,12 +651,24 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
 
         onCreateOpenAnimation(mOpenCloseAnimator);
         mOpenCloseAnimator.addListener(new AnimatorListenerAdapter() {
+            private boolean mCancelled = false;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                mCancelled = true;
+            }
+
             @Override
             public void onAnimationEnd(Animator animation) {
-                setAlpha(1f);
-                setScaleX(1f);
-                setScaleY(1f);
-                announceAccessibilityChanges();
+                if (!mCancelled && mIsOpen) {
+                    setAlpha(1f);
+                    setScaleX(1f);
+                    setScaleY(1f);
+                    mArrow.setAlpha(1f);
+                    mArrow.setScaleX(1f);
+                    mArrow.setScaleY(1f);
+                    announceAccessibilityChanges();
+                }
                 mOpenCloseAnimator = null;
             }
         });
@@ -731,9 +757,13 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
         if (mIsArrowRotated) {
             setPivotX(mIsLeftAligned ? 0f : getMeasuredWidth());
             setPivotY(arrowCenter);
+            mArrow.setPivotX(mIsLeftAligned ? 0f : mArrowWidth);
+            mArrow.setPivotY(mArrowHeight / 2f);
         } else {
             setPivotX(mIsLeftAligned ? arrowCenter : getMeasuredWidth() - arrowCenter);
             setPivotY(mIsAboveIcon ? getMeasuredHeight() : 0f);
+            mArrow.setPivotX(mArrowWidth / 2f);
+            mArrow.setPivotY(mIsAboveIcon ? mArrowHeight : 0f);
         }
     }
 
@@ -744,11 +774,13 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
 
         setPivotForOpenCloseAnimation();
 
-        float[] alphaValues = isOpening ? new float[] {0, 1} : new float[] {1, 0};
+        float startAlpha = isOpening ? 0f : getAlpha();
+        float endAlpha = isOpening ? 1f : 0f;
+        float[] alphaValues = new float[] {startAlpha, endAlpha};
         Animator alpha = getAnimatorOfFloat(this, View.ALPHA, fadeDuration, fadeStartDelay,
                 LINEAR, alphaValues);
         Animator arrowAlpha = getAnimatorOfFloat(mArrow, View.ALPHA, fadeDuration, fadeStartDelay,
-                LINEAR, alphaValues);
+                LINEAR, new float[] {isOpening ? 0f : mArrow.getAlpha(), endAlpha});
 
         final AnimatorSet animatorSet = new AnimatorSet();
         if (isOpening) {
@@ -766,14 +798,33 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
                     .setEndValue(1f)
                     .setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE)
                     .build(this, VIEW_SCALE_Y);
-            animatorSet.playTogether(alpha, arrowAlpha, scaleX, scaleY);
+            Animator arrowScaleX = new SpringAnimationBuilder(getContext())
+                    .setStiffness(OPEN_SPRING_STIFFNESS)
+                    .setDampingRatio(OPEN_SPRING_DAMPING)
+                    .setStartValue(0.5f)
+                    .setEndValue(1f)
+                    .setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE)
+                    .build(mArrow, VIEW_SCALE_X);
+            Animator arrowScaleY = new SpringAnimationBuilder(getContext())
+                    .setStiffness(OPEN_SPRING_STIFFNESS)
+                    .setDampingRatio(OPEN_SPRING_DAMPING)
+                    .setStartValue(0.5f)
+                    .setEndValue(1f)
+                    .setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE)
+                    .build(mArrow, VIEW_SCALE_Y);
+            animatorSet.playTogether(alpha, arrowAlpha, scaleX, scaleY, arrowScaleX, arrowScaleY);
         } else {
-            float[] scaleValues = new float[] {1f, 0.5f};
+            float startScaleX = getScaleX() > 0f ? getScaleX() : 1f;
+            float startScaleY = getScaleY() > 0f ? getScaleY() : 1f;
             Animator scaleY = getAnimatorOfFloat(this, View.SCALE_Y, scaleDuration, 0, interpolator,
-                    scaleValues);
+                    startScaleY, 0.5f);
             Animator scaleX = getAnimatorOfFloat(this, View.SCALE_X, scaleDuration, 0, interpolator,
-                    scaleValues);
-            animatorSet.playTogether(alpha, arrowAlpha, scaleY, scaleX);
+                    startScaleX, 0.5f);
+            Animator arrowScaleX = getAnimatorOfFloat(mArrow, View.SCALE_X, scaleDuration, 0,
+                    interpolator, mArrow.getScaleX() > 0f ? mArrow.getScaleX() : 1f, 0.5f);
+            Animator arrowScaleY = getAnimatorOfFloat(mArrow, View.SCALE_Y, scaleDuration, 0,
+                    interpolator, mArrow.getScaleY() > 0f ? mArrow.getScaleY() : 1f, 0.5f);
+            animatorSet.playTogether(alpha, arrowAlpha, scaleY, scaleX, arrowScaleX, arrowScaleY);
         }
 
         fadeInChildViews(this, alphaValues, childFadeStartDelay, childFadeDuration, animatorSet);

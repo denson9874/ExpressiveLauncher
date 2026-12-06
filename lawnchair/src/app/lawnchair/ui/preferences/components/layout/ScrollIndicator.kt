@@ -91,7 +91,7 @@ object ScrollIndicatorGeometry {
 private val ThumbWidth = 4.dp
 private val ThumbEndPadding = 3.dp
 private val MinThumbHeight = 32.dp
-private const val IDLE_ALPHA = 0.28f
+private const val IDLE_ALPHA = 0f
 private const val SCROLLING_ALPHA = 0.6f
 
 /**
@@ -102,13 +102,17 @@ private const val SCROLLING_ALPHA = 0.6f
 fun Modifier.scrollIndicator(state: ScrollState, insets: PaddingValues = PaddingValues()): Modifier {
     val alpha by animateFloatAsState(
         targetValue = if (state.isScrollInProgress) SCROLLING_ALPHA else IDLE_ALPHA,
-        animationSpec = tween(durationMillis = 250),
+        animationSpec = tween(
+            durationMillis = if (state.isScrollInProgress) 150 else 350,
+            delayMillis = if (state.isScrollInProgress) 0 else 400,
+        ),
         label = "scroll indicator alpha",
     )
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val layoutDirection = LocalLayoutDirection.current
     return drawWithContent {
         drawContent()
+        if (alpha <= 0.001f) return@drawWithContent
         val top = insets.calculateTopPadding().toPx()
         val bottom = insets.calculateBottomPadding().toPx()
         val thumb = ScrollIndicatorGeometry.thumb(
@@ -126,13 +130,17 @@ fun Modifier.scrollIndicator(state: ScrollState, insets: PaddingValues = Padding
 fun Modifier.scrollIndicator(state: LazyListState, insets: PaddingValues = PaddingValues()): Modifier {
     val alpha by animateFloatAsState(
         targetValue = if (state.isScrollInProgress) SCROLLING_ALPHA else IDLE_ALPHA,
-        animationSpec = tween(durationMillis = 250),
+        animationSpec = tween(
+            durationMillis = if (state.isScrollInProgress) 150 else 350,
+            delayMillis = if (state.isScrollInProgress) 0 else 400,
+        ),
         label = "scroll indicator alpha",
     )
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val layoutDirection = LocalLayoutDirection.current
     return drawWithContent {
         drawContent()
+        if (alpha <= 0.001f) return@drawWithContent
         val top = insets.calculateTopPadding().toPx()
         val bottom = insets.calculateBottomPadding().toPx()
         val info = state.layoutInfo

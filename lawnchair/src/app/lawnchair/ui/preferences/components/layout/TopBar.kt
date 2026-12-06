@@ -112,7 +112,7 @@ fun TopBar(
             },
             scrollBehavior = scrollBehavior,
             colors = TopAppBarDefaults.topAppBarColors().copy(
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
         )
     }

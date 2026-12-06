@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -45,8 +46,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.lawnchair.qsb.providers.Google
 import app.lawnchair.qsb.providers.GoogleGo
@@ -121,6 +124,7 @@ data class QsbState(
     val contentDescription: String,
     val startIcon: QsbIconState,
     val endIcons: List<QsbIconState>,
+    val placeholderText: String? = null,
 )
 
 /**
@@ -263,19 +267,35 @@ fun rememberAllAppsQsbState(
     queryEmpty: Boolean,
     showMic: Boolean,
     showLens: Boolean,
+    showPlaceholder: Boolean = queryEmpty,
 ): QsbState {
     val searchLabel = stringResource(R.string.label_search)
+    val searchHintLabel = stringResource(R.string.all_apps_search_bar_hint)
     val voiceSearchLabel = stringResource(R.string.label_voice_search)
     val lensLabel = stringResource(R.string.label_lens)
     val clearLabel = stringResource(R.string.search_input_action_clear_results)
 
-    return remember(searchProvider, themed, shouldShowIcons, queryEmpty, showMic, showLens, searchLabel, voiceSearchLabel, lensLabel, clearLabel) {
+    return remember(
+        searchProvider,
+        themed,
+        shouldShowIcons,
+        queryEmpty,
+        showMic,
+        showLens,
+        showPlaceholder,
+        searchLabel,
+        searchHintLabel,
+        voiceSearchLabel,
+        lensLabel,
+        clearLabel,
+    ) {
         val iconRes = if (themed && shouldShowIcons) searchProvider.themedIcon else searchProvider.icon
         val resId = if (shouldShowIcons) iconRes else R.drawable.ic_qsb_search
         val isGoogleProvider = searchProvider == Google || searchProvider == GoogleGo || searchProvider == PixelSearch
 
         QsbState(
             contentDescription = searchLabel,
+            placeholderText = if (showPlaceholder && queryEmpty) searchHintLabel else null,
             startIcon = QsbIconState(
                 id = QsbIconId.SEARCH,
                 resId = resId,
@@ -411,7 +431,23 @@ fun LawnQsbUi(
             )
         }
 
-        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (!state.placeholderText.isNullOrEmpty()) {
+                Text(
+                    text = state.placeholderText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clearAndSetSemantics {},
+                )
+            }
+        }
 
         val visibleIcons = state.endIcons.filter { it.visible }
 

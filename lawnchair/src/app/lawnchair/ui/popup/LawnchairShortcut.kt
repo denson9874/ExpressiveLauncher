@@ -210,6 +210,48 @@ class LawnchairShortcut {
 
             PauseApps(activity, itemInfo, originalView)
         }
+
+        private const val SANDBOX_PACKAGE = "com.android.axion.sandbox"
+        private const val SANDBOX_MAIN_ACTIVITY = "com.android.axion.sandbox.MainActivity"
+
+        @JvmStatic
+        fun createSandboxAppLockIntent(targetPackage: String? = null): Intent {
+            val intent = Intent(Intent.ACTION_MAIN)
+                .setClassName(SANDBOX_PACKAGE, SANDBOX_MAIN_ACTIVITY)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (!targetPackage.isNullOrEmpty()) {
+                intent.putExtra("package_name", targetPackage)
+            }
+            return intent
+        }
+
+        @JvmStatic
+        fun isSandboxAppLockAvailable(context: Context): Boolean = context.packageManager.resolveActivity(createSandboxAppLockIntent(), 0) != null
+
+        val APP_LOCK = SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo: ItemInfo, originalView: View ->
+            if (itemInfo.itemType != ITEM_TYPE_APPLICATION) return@Factory null
+            val packageName = itemInfo.targetComponent?.packageName ?: return@Factory null
+            if (!isSandboxAppLockAvailable(activity)) return@Factory null
+            AppLock(activity, itemInfo, originalView, packageName)
+        }
+    }
+
+    class AppLock(
+        target: LawnchairLauncher,
+        itemInfo: ItemInfo,
+        originalView: View,
+        private val packageName: String,
+    ) : SystemShortcut<LawnchairLauncher>(
+        R.drawable.ic_lock,
+        R.string.action_app_lock,
+        target,
+        itemInfo,
+        originalView,
+    ) {
+        override fun onClick(view: View) {
+            AbstractFloatingView.closeAllOpenViews(mTarget)
+            mTarget.startActivitySafely(view, createSandboxAppLockIntent(packageName), null)
+        }
     }
 
     class HideApp(

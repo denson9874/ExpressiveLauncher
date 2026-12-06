@@ -985,6 +985,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             @Override
             public void onAnimationStart(Animator animation) {
                 mFolderIcon.setIconVisible(false);
+                mFolderIcon.setTextVisible(false);
                 mFolderIcon.drawLeaveBehindIfExists();
             }
 
@@ -1230,7 +1231,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
             mFolderIcon.setVisibility(View.VISIBLE);
             mFolderIcon.setIconVisible(true);
-            mFolderIcon.mFolderName.setTextVisibility(true);
+            mFolderIcon.setTextVisible(mFolderIcon.mFolderName.shouldTextBeVisible());
             if (wasAnimated) {
                 mFolderIcon.animateBgShadowAndStroke();
                 if (mFolderIcon.hasDot()) {

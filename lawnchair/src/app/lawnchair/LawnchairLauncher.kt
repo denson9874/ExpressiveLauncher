@@ -323,6 +323,7 @@ class LawnchairLauncher : QuickstepLauncher() {
             Stream.of(
                 LawnchairShortcut.UNINSTALL,
                 LawnchairShortcut.CUSTOMIZE,
+                LawnchairShortcut.APP_LOCK,
                 LawnchairShortcut.HIDE_APP,
                 LawnchairShortcut.OPEN_IN_STORE,
             ),
@@ -344,9 +345,11 @@ class LawnchairLauncher : QuickstepLauncher() {
             newPureBlack != pureBlackEnabled ||
             newIsDark != isDarkTheme
         ) {
+            mOverlayManager?.onDeviceProvideChanged()
             recreateIfNotScheduled()
         } else {
             mWallpaperThemeManager.updateTheme()
+            mOverlayManager?.onDeviceProvideChanged()
         }
     }
 

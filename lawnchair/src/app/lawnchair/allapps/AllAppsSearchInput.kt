@@ -123,6 +123,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     private var focusedResultTitle = ""
     private var canShowHint = false
     private var queryEmpty by mutableStateOf(true)
+    private var inputFocused by mutableStateOf(false)
 
     private val blurHardwareSupported = BlurUtils.supportsBlursOnWindows()
     private var supportBlur by mutableStateOf(
@@ -257,6 +258,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     queryEmpty = queryEmpty,
                     showMic = voiceIntent != null,
                     showLens = lensIntent != null,
+                    showPlaceholder = queryEmpty && !inputFocused,
                 )
 
                 val backgroundColor = if (supportBlur) {
@@ -340,6 +342,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         }
 
         input.onFocusChangeListener = { _, hasFocus ->
+            inputFocused = hasFocus
             if (hasFocus) {
                 input.hint = null
 

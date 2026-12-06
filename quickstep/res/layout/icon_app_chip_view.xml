@@ -25,7 +25,7 @@
     android:clipToOutline="true"
     android:focusable="true"
     android:focusableInTouchMode="false"
-    android:importantForAccessibility="no"
+    android:importantForAccessibility="yes"
     android:autoMirrored="true"
     android:elevation="@dimen/task_thumbnail_icon_menu_elevation"
     android:foreground="@drawable/app_chip_fg"

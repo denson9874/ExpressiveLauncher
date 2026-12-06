@@ -19,9 +19,13 @@ package com.android.launcher3.widgetpicker
 import android.app.Activity.RESULT_OK
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
 import app.lawnchair.ui.theme.LawnchairTheme
@@ -87,6 +91,10 @@ constructor(
                 val darkTheme = isSelectedThemeDark
 
                 LawnchairTheme(darkTheme = darkTheme) {
+                    val surfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
+                    SideEffect {
+                        activity.window?.setBackgroundDrawable(ColorDrawable(surfaceArgb))
+                    }
                     val widgetPickerColors = expressiveWidgetPickerColors()
                     WidgetPickerTheme(colors = widgetPickerColors) {
                         val eventListeners = remember { callbacks }
