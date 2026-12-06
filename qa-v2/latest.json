@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 90,
-  "versionName": "5.2.7",
-  "sha256": "01c56f67a24f55033f606779db8ead62647e4fa8943462f2f6c6ccac5e65c212",
-  "sizeBytes": 24635776,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.7-90/ExpressiveLauncherL3.5.2.7.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.2.7 (Build 90): Material 3 Expressive popup & shortcut rounding, tonal deep shortcut icons, Pure Black OLED surfaces across All Apps/Widget Picker/Discover/Recents/Home Settings, and live system palette sync."
+  "versionCode": 91,
+  "versionName": "5.2.8",
+  "sha256": "4f4fcabfa963b6fb080e8f45c2d9f66df6ff2b49823cbec9d6e457abcc0db0e7",
+  "sizeBytes": 24652160,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.8-91/ExpressiveLauncherL3.5.2.8.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.2.8 (Build 91): Automatic System Monet palette sync across clean and upgraded installs, full-width 5-6 icon app shortcut popups, and dark tonal shortcut plates (#26262B) in Dark and Pure Black modes."
 }
