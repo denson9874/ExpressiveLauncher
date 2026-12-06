@@ -1,0 +1,3 @@
+Expressive Launcher 5.2.8
+• System Monet Sync: automatic migration and TonalSpot default keep widgets, themed icons, and launcher accents synchronized with OS Material You across clean and upgraded installs
+• App Popup Polish: full-width alignment across 5–6 icon shortcut headers and neutral dark tonal shortcut plates (#26262B) in Dark and Pure Black modes

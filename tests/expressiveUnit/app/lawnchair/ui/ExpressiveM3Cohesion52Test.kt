@@ -33,7 +33,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.lawnchair.LawnchairApp
 import app.lawnchair.allapps.views.ContactSearchAccessibilityTest
 import app.lawnchair.theme.color.ColorStyle
-import app.lawnchair.theme.color.Expressive
+import app.lawnchair.theme.color.TonalSpot
 import app.lawnchair.ui.preferences.components.controls.SliderHapticOutcome
 import app.lawnchair.ui.preferences.components.controls.SliderThreshold
 import app.lawnchair.ui.preferences.components.controls.evaluateSliderHaptic
@@ -95,10 +95,10 @@ class ExpressiveM3Cohesion52Test {
     }
 
     @Test(timeout = 30_000)
-    fun expressiveFlavor_defaultsColorStyleToExpressive() {
+    fun expressiveFlavor_defaultsColorStyleToTonalSpotForSystemMonetSync() {
         val defaultStyleKey = context.getString(R.string.config_default_color_style)
-        assertThat(defaultStyleKey).isEqualTo("expressive")
-        assertThat(ColorStyle.fromString(defaultStyleKey)).isEqualTo(Expressive)
+        assertThat(defaultStyleKey).isEqualTo("tonal_spot")
+        assertThat(ColorStyle.fromString(defaultStyleKey)).isEqualTo(TonalSpot)
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -45,6 +45,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.LayoutRes;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.graphics.ColorUtils;
 
 import app.lawnchair.flags.FrameworkFlagsCompat;
@@ -289,9 +290,48 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
                     R.layout.system_shortcut_rows_container,
                     R.layout.system_shortcut);
         }
+        synchronizePopupRowWidths();
         applyMultiGroupOuterBacking();
         show();
         loadAppShortcuts(itemInfo);
+    }
+
+    /**
+     * Ensures every child container and shortcut row inside the popup matches the widest row
+     * (e.g. a 5–6 icon collapsed top bar at 1008px), preventing right-edge width notches.
+     */
+    @VisibleForTesting
+    public void synchronizePopupRowWidths() {
+        int maxWidth = mContainerWidth;
+        int childCount = getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() == GONE) {
+                continue;
+            }
+            child.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+            maxWidth = Math.max(maxWidth, child.getMeasuredWidth());
+        }
+        mContainerWidth = maxWidth;
+        for (int i = 0; i < childCount; i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() == GONE) {
+                continue;
+            }
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp != null) {
+                lp.width = maxWidth;
+            }
+            child.setMinimumWidth(maxWidth);
+            if (child instanceof ViewGroup group) {
+                for (int j = 0; j < group.getChildCount(); j++) {
+                    View sub = group.getChildAt(j);
+                    if (sub instanceof DeepShortcutView && sub.getLayoutParams() != null) {
+                        sub.getLayoutParams().width = maxWidth;
+                    }
+                }
+            }
+        }
     }
 
     private void applyMultiGroupOuterBacking() {
@@ -569,6 +609,7 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
     protected void initializeWidgetShortcut(ViewGroup container, SystemShortcut info) {
         View view = initializeSystemShortcut(R.layout.system_shortcut, container, info, false);
         view.getLayoutParams().width = mContainerWidth;
+        synchronizePopupRowWidths();
     }
 
     /**
@@ -588,6 +629,9 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
         if (view instanceof DeepShortcutView) {
             // System shortcut takes entire row with icon and text
             final DeepShortcutView shortcutView = (DeepShortcutView) view;
+            if (shortcutView.getLayoutParams() != null) {
+                shortcutView.getLayoutParams().width = mContainerWidth;
+            }
             if (enableGsf()) {
                 shortcutView.getBubbleText().setTypeface(
                         Typeface.create(GOOGLE_SANS_FLEX_LABEL_LARGE, Typeface.NORMAL));
