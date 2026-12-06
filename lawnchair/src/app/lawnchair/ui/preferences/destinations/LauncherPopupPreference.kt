@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -68,12 +69,24 @@ fun LauncherPopupPreferenceItem(
 fun LauncherPopupPreference(
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val isExpressiveStudioAvailable = remember(context) {
+        LauncherOptionsPopup.isExpressiveStudioAvailable(context)
+    }
     val prefs2 = preferenceManager2()
     val optionsPref = prefs2.launcherPopupOrder.getAdapter()
 
     val isHomeScreenLocked = prefs2.lockHomeScreen.getAdapter().state.value
 
-    var optionsList = optionsPref.state.value.toLauncherOptions()
+    var fullOptionsList = optionsPref.state.value.toLauncherOptions()
+    val visibleOptionsList = fullOptionsList.filter {
+        it.identifier != "expressive_studio" || isExpressiveStudioAvailable
+    }
+    val visibleDefaultOrder = remember(isExpressiveStudioAvailable) {
+        LauncherOptionsPopup.DEFAULT_ORDER.filter {
+            it.identifier != "expressive_studio" || isExpressiveStudioAvailable
+        }
+    }
 
     PreferenceLayout(
         label = stringResource(R.string.popup_menu),
@@ -86,18 +99,26 @@ fun LauncherPopupPreference(
         ) {
             Column {
                 PreferenceGroupHeading(stringResource(R.string.preview_label))
-                LauncherPopupPreview(optionsList)
+                LauncherPopupPreview(visibleOptionsList)
             }
 
             ReorderablePreferenceGroup(
                 label = stringResource(R.string.popup_menu_items),
-                items = optionsList,
-                defaultList = LauncherOptionsPopup.DEFAULT_ORDER,
-                onOrderChange = {
-                    optionsList = it
-                    optionsPref.onChange(it.toOptionOrderString())
+                items = visibleOptionsList,
+                defaultList = visibleDefaultOrder,
+                onOrderChange = { reorderedVisible ->
+                    val hiddenStudio = fullOptionsList.find {
+                        it.identifier == "expressive_studio" && !isExpressiveStudioAvailable
+                    }
+                    val merged = if (hiddenStudio != null && reorderedVisible.none { it.identifier == "expressive_studio" }) {
+                        reorderedVisible + hiddenStudio
+                    } else {
+                        reorderedVisible
+                    }
+                    fullOptionsList = merged
+                    optionsPref.onChange(merged.toOptionOrderString())
                 },
-            ) { item, index, _ ->
+            ) { item, _, _ ->
                 val metadata = LauncherOptionsPopup.getMetadataForOption(item.identifier)
 
                 val enabled = when (item.identifier) {
@@ -112,9 +133,12 @@ fun LauncherPopupPreference(
                     label = stringResource(metadata.label),
                     description = if (!enabled && item.identifier != "home_settings") stringResource(R.string.home_screen_locked) else null,
                     checked = if (!enabled && item.identifier != "home_settings") false else item.isEnabled,
-                    onCheckedChange = {
-                        optionsList[index].isEnabled = it
-                        optionsPref.onChange(optionsList.toOptionOrderString())
+                    onCheckedChange = { checked ->
+                        val updated = fullOptionsList.map {
+                            if (it.identifier == item.identifier) it.copy(isEnabled = checked) else it
+                        }
+                        fullOptionsList = updated
+                        optionsPref.onChange(updated.toOptionOrderString())
                     },
                     dragHandle = {
                         ReorderableDragHandle(
@@ -153,8 +177,8 @@ private fun LauncherPopupPreview(optionsList: List<LauncherOptionPopupItem>) {
                     val isFirst = enabledItems.indexOf(it) == 0
                     val isLast = enabledItems.indexOf(it) == enabledItems.lastIndex
 
-                    val clipRadius = MaterialTheme.shapes.large
-                    val defaultCorner = CornerSize(10)
+                    val clipRadius = RoundedCornerShape(24.dp)
+                    val defaultCorner = CornerSize(4.dp)
 
                     val shape = when {
                         isSingleItem -> CircleShape

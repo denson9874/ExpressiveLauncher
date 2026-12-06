@@ -36,6 +36,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.animation.addListener
 import androidx.core.view.updateLayoutParams
+import app.lawnchair.theme.color.tokens.ColorTokens
 import com.android.app.animation.Interpolators
 import com.android.launcher3.LauncherAnimUtils.SCALE_PROPERTY
 import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X
@@ -163,13 +164,17 @@ constructor(
                 }
             },
             targetView = this,
-            borderColor =
-                context
-                    .obtainStyledAttributes(attrs, R.styleable.IconAppChip)
-                    .getColor(
-                        R.styleable.IconAppChip_focusBorderColor,
-                        BorderAnimator.DEFAULT_BORDER_COLOR,
-                    ),
+        borderColor = run {
+            val ta = context.obtainStyledAttributes(attrs, R.styleable.IconAppChip)
+            try {
+                ta.getColor(
+                    R.styleable.IconAppChip_focusBorderColor,
+                    BorderAnimator.DEFAULT_BORDER_COLOR,
+                )
+            } finally {
+                ta.recycle()
+            }
+        },
         )
 
     private var focusAnimator: AnimatorSet? = null
@@ -229,9 +234,23 @@ constructor(
         appTitle = findViewById(R.id.icon_title)
         iconArrowView = findViewById(R.id.icon_arrow)
         menuAnchorView = findViewById(R.id.icon_view_menu_anchor)
+        applyChipThemeColors()
+    }
+
+    private fun applyChipThemeColors() {
+        val chipBg = ColorTokens.SurfaceContainerHigh.resolveColor(context)
+        val chipText = ColorTokens.TextColorPrimary.resolveColor(context)
+        val arrowBg = ColorTokens.SurfaceContainerHighest.resolveColor(context)
+        setBackgroundColor(chipBg)
+        appTitle?.setTextColor(chipText)
+        iconArrowView?.apply {
+            background?.mutate()?.setTint(arrowBg)
+            imageTintList = android.content.res.ColorStateList.valueOf(chipText)
+        }
     }
 
     override fun setText(text: CharSequence?) {
+        contentDescription = text
         if (text == appTitle?.text) return
         appTitle?.text = text
     }

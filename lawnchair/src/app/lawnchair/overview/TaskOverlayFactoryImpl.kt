@@ -36,10 +36,10 @@ class TaskOverlayFactoryImpl(@Suppress("UNUSED_PARAMETER") context: Context) : T
 
         private inner class OverlayUICallbacksImpl(
             isAllowedByPolicy: Boolean,
-            task: Task?,
+            private val activeTask: Task?,
         ) : TaskOverlayFactory.TaskOverlay<LawnchairOverviewActionsView>.OverlayUICallbacksImpl(
             isAllowedByPolicy,
-            task,
+            activeTask,
         ),
             OverlayUICallbacks {
 
@@ -59,11 +59,17 @@ class TaskOverlayFactoryImpl(@Suppress("UNUSED_PARAMETER") context: Context) : T
                 }
             }
 
+            override fun onLocked() {
+                val targetTask = activeTask ?: return
+                onLocked(mTaskContainer.taskView.context, targetTask)
+            }
+
             override fun onLocked(context: Context, task: Task) {
+                val component = task.key.component ?: return
                 val isLocked = !RecentHelper.isAppLocked(task.key.packageName, context)
                 TaskUtilLockState.setTaskLockState(
                     context,
-                    task.key.component,
+                    component,
                     isLocked,
                     task.key,
                 )
@@ -74,6 +80,7 @@ class TaskOverlayFactoryImpl(@Suppress("UNUSED_PARAMETER") context: Context) : T
     sealed interface OverlayUICallbacks : TaskOverlayFactory.OverlayUICallbacks {
         fun onShare()
         fun onLens()
+        fun onLocked()
         fun onLocked(context: Context, task: Task)
     }
 }

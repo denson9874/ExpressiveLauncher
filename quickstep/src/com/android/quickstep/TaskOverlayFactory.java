@@ -119,6 +119,7 @@ public class TaskOverlayFactory implements ResourceBasedOverride {
             ExternalDisplaySystemShortcut.Companion.createFactory(),
             AspectRatioSystemShortcut.Companion.createFactory(),
             TaskShortcutFactory.WELLBEING,
+            TaskShortcutFactory.LOCK_TASK,
             TaskShortcutFactory.SAVE_APP_PAIR,
             TaskShortcutFactory.SCREENSHOT,
             TaskShortcutFactory.MODAL,

@@ -1,5 +1,7 @@
 package app.lawnchair.ui.popup
 
+import android.content.Context
+import android.content.Intent
 import android.view.View
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -15,17 +17,28 @@ import com.android.launcher3.views.OptionsPopupView.OptionItem
 import com.patrykmichalik.opto.core.setBlocking
 
 object LauncherOptionsPopup {
+    const val EXPRESSIVE_STUDIO_ACTION = "org.expressiveos.settings.ExpressiveStudioSettings"
+
     val DEFAULT_ORDER = listOf(
         LauncherOptionPopupItem("carousel", true),
         LauncherOptionPopupItem("lock", false),
         LauncherOptionPopupItem("edit_mode", false),
         LauncherOptionPopupItem("wallpaper", true),
         LauncherOptionPopupItem("widgets", true),
+        LauncherOptionPopupItem("expressive_studio", true),
         LauncherOptionPopupItem("all_apps", true),
         LauncherOptionPopupItem("home_settings", true),
         LauncherOptionPopupItem("sys_settings", false),
         LauncherOptionPopupItem("default_page", false),
     )
+
+    @JvmStatic
+    fun createExpressiveStudioIntent(): Intent =
+        Intent(EXPRESSIVE_STUDIO_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+
+    @JvmStatic
+    fun isExpressiveStudioAvailable(context: Context): Boolean =
+        context.packageManager.resolveActivity(createExpressiveStudioIntent(), 0) != null
 
     fun restoreMissingPopupOptions(
         launcher: Launcher,
@@ -50,6 +63,7 @@ object LauncherOptionsPopup {
     /**
      * Returns the list of supported actions
      */
+    @JvmOverloads
     fun getLauncherOptions(
         launcher: Launcher?,
         onLockToggle: (View) -> Boolean,
@@ -59,6 +73,7 @@ object LauncherOptionsPopup {
         onStartWallpaperPicker: (View) -> Boolean,
         onStartWidgetsMenu: (View) -> Boolean,
         onStartHomeSettings: (View) -> Boolean,
+        onStartExpressiveStudio: (View) -> Boolean = ::startExpressiveStudio,
     ): ArrayList<OptionItem> {
         val prefs2 = getInstance(launcher!!)
         val lockHomeScreen = prefs2.lockHomeScreen.firstCached()
@@ -75,6 +90,8 @@ object LauncherOptionsPopup {
         val widgetsDrawable = if (useQpr2HomeMenu) R.drawable.ic_home_menu_widgets else SystemShortcut.Widgets.getDrawableId()
         val allAppsDrawable = if (useQpr2HomeMenu) R.drawable.ic_home_menu_apps else R.drawable.ic_apps
         val homeSettingsDrawable = if (useQpr2HomeMenu) R.drawable.ic_home_menu_settings else R.drawable.ic_home_screen
+        val studioDrawable = if (useQpr2HomeMenu) R.drawable.ic_home_menu_palette else R.drawable.ic_palette
+        val studioAvailable = isExpressiveStudioAvailable(launcher)
 
         val optionsList = mapOf(
             "lock" to OptionItem(
@@ -119,6 +136,13 @@ object LauncherOptionsPopup {
                 LauncherEvent.LAUNCHER_WIDGETSTRAY_BUTTON_TAP_OR_LONGPRESS,
                 onStartWidgetsMenu,
             ),
+            "expressive_studio" to OptionItem(
+                launcher,
+                R.string.expressive_studio_label,
+                studioDrawable,
+                LauncherEvent.IGNORE,
+                onStartExpressiveStudio,
+            ),
             "enterAllApps" to OptionItem(
                 launcher,
                 R.string.all_apps_button_label,
@@ -148,6 +172,9 @@ object LauncherOptionsPopup {
                 (it.isEnabled && it.identifier != "carousel")
             }
             .filter {
+                it.identifier != "expressive_studio" || studioAvailable
+            }
+            .filter {
                 if (lockHomeScreen) {
                     it.identifier != "edit_mode" && it.identifier != "widgets"
                 } else {
@@ -159,6 +186,12 @@ object LauncherOptionsPopup {
             .forEach { options.add(it) }
 
         return options
+    }
+
+    private fun startExpressiveStudio(v: View): Boolean {
+        val launcher = Launcher.getLauncher(v.context)
+        val intent = createExpressiveStudioIntent()
+        return launcher.startActivitySafely(v, intent, null) != null
     }
 
     private fun setAsDefaultHomePage(v: View): Boolean {
@@ -200,6 +233,11 @@ object LauncherOptionsPopup {
             "widgets" -> LauncherOptionMetadata(
                 label = R.string.widget_button_text,
                 icon = SystemShortcut.Widgets.getDrawableId(),
+            )
+
+            "expressive_studio" -> LauncherOptionMetadata(
+                label = R.string.expressive_studio_label,
+                icon = R.drawable.ic_palette,
             )
 
             "all_apps" -> LauncherOptionMetadata(

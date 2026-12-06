@@ -38,6 +38,11 @@ SystemUI remains responsible for Overview and gesture navigation.
     <queries>
         <package android:name="dev.launcher.expressive.feed" />
         <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.android.axion.sandbox" />
+        <package android:name="com.libremobileos.freeform" />
+        <intent>
+            <action android:name="org.expressiveos.settings.ExpressiveStudioSettings" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="application/vnd.android.package-archive" />

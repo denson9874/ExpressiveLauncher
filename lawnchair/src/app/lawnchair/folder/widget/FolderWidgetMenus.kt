@@ -68,7 +68,7 @@ object FolderWidgetMenus {
                 true
             }
         }
-        OptionsPopupView.show<Launcher>(launcher, RectF(bounds), items, true)
+        OptionsPopupView.show<Launcher>(launcher, RectF(bounds), items, true, 0, true)
         return true
     }
 

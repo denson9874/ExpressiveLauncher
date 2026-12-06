@@ -51,6 +51,7 @@ import androidx.core.os.UserManagerCompat
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.theme.PureBlackTheme
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.tokens.ColorTokens
 import com.android.launcher3.BaseActivity
@@ -249,7 +250,12 @@ private fun getAllAppsBaseColor(context: Context, defaultColor: Int): Int {
     val prefs2 = PreferenceManager2.getInstance(context)
     val colorOptions: ColorOption = prefs2.appDrawerBackgroundColor.firstCached()
     val color = colorOptions.colorPreferenceEntry.lightColor.invoke(context)
-    val baseColor = if (color != 0) color else defaultColor
+    val isPureBlackDark = PureBlackTheme.isEnabled(context) && Utilities.isDarkTheme(context)
+    val baseColor = when {
+        color != 0 -> color
+        isPureBlackDark -> PureBlackTheme.SURFACE
+        else -> defaultColor
+    }
     return ColorUtils.setAlphaComponent(baseColor, 255)
 }
 
@@ -262,7 +268,14 @@ fun getAllAppsBackgroundColor(context: Context, defaultColor: Int): Int = getAll
  */
 fun getAllAppsBackgroundColor(context: Context, defaultColor: Int, blurAvailable: Boolean): Int {
     val prefs = PreferenceManager.getInstance(context)
-    val alpha = allAppsSheetAlpha(prefs.drawerOpacity.get(), blurAvailable)
+    val prefs2 = PreferenceManager2.getInstance(context)
+    val customColor = prefs2.appDrawerBackgroundColor.firstCached().colorPreferenceEntry.lightColor.invoke(context)
+    val forcePureBlackSolid = customColor == 0 && PureBlackTheme.isEnabled(context) && Utilities.isDarkTheme(context)
+    val alpha = if (forcePureBlackSolid) {
+        255
+    } else {
+        allAppsSheetAlpha(prefs.drawerOpacity.get(), blurAvailable)
+    }
     return ColorUtils.setAlphaComponent(getAllAppsBaseColor(context, defaultColor), alpha)
 }
 

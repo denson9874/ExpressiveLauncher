@@ -21,6 +21,7 @@ class FallbackSearchInputView(context: Context, attrs: AttributeSet?) : Extended
         val accentColor = ColorTokens.ColorAccent.resolveColor(context)
         setCursorColor(accentColor)
         setTextSelectHandleColor(accentColor)
+        setHintTextColor(ColorTokens.TextColorSecondary.resolveColor(context))
         highlightColor = ColorUtils.setAlphaComponent(accentColor, 82)
     }
 

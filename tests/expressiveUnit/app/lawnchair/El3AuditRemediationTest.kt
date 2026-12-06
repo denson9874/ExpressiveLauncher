@@ -164,8 +164,8 @@ class El3AuditRemediationTest {
         )
 
         assertThat(pureBlack.surface).isEqualTo(ComposeColor(PureBlackTheme.SURFACE))
-        assertThat(pureBlack.surfaceContainerHigh).isEqualTo(ComposeColor(0xFF1C1C1C))
-        assertThat(pureBlack.surfaceVariant).isEqualTo(ComposeColor(PureBlackTheme.SURFACE_CONTAINER_HIGHEST))
+        assertThat(pureBlack.surfaceContainerHigh).isEqualTo(ComposeColor(0xFF18181B))
+        assertThat(pureBlack.surfaceVariant).isEqualTo(ComposeColor(PureBlackTheme.SURFACE_CONTAINER_HIGH))
         assertThat(pureBlack.surfaceTint).isEqualTo(ComposeColor.Transparent)
     }
 

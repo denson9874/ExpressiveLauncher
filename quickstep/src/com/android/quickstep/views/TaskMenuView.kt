@@ -21,8 +21,12 @@ import android.animation.ObjectAnimator
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.util.AttributeSet
@@ -34,6 +38,7 @@ import android.view.ViewOutlineProvider
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import app.lawnchair.theme.color.tokens.ColorTokens
 import app.lawnchair.util.BackdropGlass
 import com.android.app.animation.Interpolators
 import com.android.app.animation.Interpolators.clampToProgress
@@ -167,18 +172,37 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         val menuOptionView =
             recentsViewContainer.layoutInflater.inflate(R.layout.task_view_menu_option, this, false)
                 as LinearLayout
+        val textColor = ColorTokens.TextColorPrimary.resolveColor(context)
+        val rippleColor = ColorTokens.PopupColorTertiary.resolveColor(context)
         if (enableOverviewIconMenu()) {
-            menuOptionView.background =
-                ResourcesCompat.getDrawable(
-                    resources,
-                    R.drawable.app_chip_menu_item_bg,
-                    context.theme,
-                )
+            val itemRadius = resources.getDimension(R.dimen.app_chip_round_corner_radius)
+            val mask = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = itemRadius
+                setColor(Color.WHITE)
+            }
+            menuOptionView.background = RippleDrawable(
+                ColorStateList.valueOf(rippleColor),
+                null,
+                mask,
+            )
+        } else {
+            val itemBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = resources.getDimension(R.dimen.task_menu_item_corner_radius)
+                setColor(ColorTokens.SurfaceContainerHigh.resolveColor(context))
+            }
+            menuOptionView.background = RippleDrawable(
+                ColorStateList.valueOf(rippleColor),
+                itemBg,
+                null,
+            )
         }
-        menuOption.setIconAndLabelFor(
-            menuOptionView.findViewById(R.id.icon),
-            menuOptionView.findViewById(R.id.text),
-        )
+        val iconView = menuOptionView.findViewById<View>(R.id.icon)
+        val labelView = menuOptionView.findViewById<TextView>(R.id.text)
+        menuOption.setIconAndLabelFor(iconView, labelView)
+        labelView.setTextColor(textColor)
+        iconView.background?.mutate()?.setTint(textColor)
         val lp = menuOptionView.layoutParams as LayoutParams
         taskView.pagedOrientationHandler.setLayoutParamsForTaskMenuOptionItem(
             lp,
@@ -227,15 +251,21 @@ constructor(context: Context?, attrs: AttributeSet?, defStyleAttr: Int = 0) :
         optionLayout.showDividers =
             if (enableOverviewIconMenu()) SHOW_DIVIDER_NONE else SHOW_DIVIDER_MIDDLE
 
+        val menuSurfaceColor = ColorTokens.SurfaceContainerHigh.resolveColor(context)
+        optionLayout.clipToOutline = true
         optionLayout.background =
             if (enableOverviewIconMenu()) {
                 ResourcesCompat.getDrawable(resources, R.drawable.app_chip_menu_bg, context.theme)
+                    ?.mutate()
+                    ?.also { (it as? GradientDrawable)?.setColor(menuSurfaceColor) ?: it.setTint(menuSurfaceColor) }
             } else {
                 null
             }
         if (enableOverviewIconMenu()) {
             background =
                 ResourcesCompat.getDrawable(resources, R.drawable.app_chip_menu_bg, context.theme)
+                    ?.mutate()
+                    ?.also { (it as? GradientDrawable)?.setColor(menuSurfaceColor) ?: it.setTint(menuSurfaceColor) }
         }
 
         orientationHandler.setTaskOptionsMenuLayoutOrientation(

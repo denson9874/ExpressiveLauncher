@@ -175,12 +175,18 @@ class ThemeProviderSystemPaletteTest {
         // Switching back to System must ignore the lingering Vibrant style and return SystemColorScheme.
         writeColorPreferences(accent = ColorOption.SystemAccent, style = Vibrant)
         assertThat(provider.colorScheme).isInstanceOf(SystemColorScheme::class.java)
+        assertThat(provider.isUsingSystemAccent).isTrue()
+
+        // ColorOption.Default on Android 12+ must also map to SystemColorScheme instead of LawnchairBlue.
+        writeColorPreferences(accent = ColorOption.Default, style = Expressive)
+        assertThat(provider.colorScheme).isInstanceOf(SystemColorScheme::class.java)
+        assertThat(provider.isUsingSystemAccent).isTrue()
 
         // TonalSpot remains intact for explicit selection as well.
         writeColorPreferences(accent = ColorOption.CustomColor(customSeed), style = TonalSpot)
-        val tonalScheme = provider.colorScheme
-        assertThat(tonalScheme).isInstanceOf(MonetColorSchemeCompat::class.java)
-        assertThat((tonalScheme as MonetColorSchemeCompat).style).isEqualTo(Style.TONAL_SPOT)
+        assertThat(provider.colorScheme).isInstanceOf(MonetColorSchemeCompat::class.java)
+        assertThat((provider.colorScheme as MonetColorSchemeCompat).style).isEqualTo(Style.TONAL_SPOT)
+        assertThat(provider.isUsingSystemAccent).isFalse()
     }
 
     private fun createThemeProvider(): ThemeProvider {

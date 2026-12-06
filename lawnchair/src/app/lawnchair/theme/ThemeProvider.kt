@@ -1,13 +1,16 @@
 package app.lawnchair.theme
 
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.PatternMatcher
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import app.lawnchair.preferences2.PreferenceManager2
@@ -72,19 +75,39 @@ class ThemeProvider(
     }
     private val overlayChangedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            systemOverlayColorScheme = SystemColorScheme(context)
-            if (accentColor is ColorOption.SystemAccent) {
-                notifyColorSchemeChanged()
-            }
+            refreshSystemColorScheme()
         }
     }
     private var overlayReceiverRegistered = false
     private var pureBlackObserver: ContentObserver? = null
+    private var themeCustomizationObserver: ContentObserver? = null
+    private var componentCallbacksRegistered = false
+    private val componentCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            if (!Utilities.ATLEAST_S) return
+            val updated = SystemColorScheme(context)
+            val previous = systemOverlayColorScheme
+            if (previous == null || !hasSameSystemPalette(previous, updated)) {
+                systemOverlayColorScheme = updated
+                if (isUsingSystemAccent) {
+                    notifyColorSchemeChanged()
+                }
+            }
+        }
+
+        override fun onLowMemory() = Unit
+    }
+
+    val isUsingSystemAccent: Boolean
+        get() = Utilities.ATLEAST_S &&
+            (accentColor is ColorOption.SystemAccent || accentColor is ColorOption.Default)
 
     init {
         if (Utilities.ATLEAST_S) {
             systemOverlayColorScheme = SystemColorScheme(context)
             registerOverlayChangedListener()
+            registerThemeCustomizationObserver()
+            registerComponentCallbacks()
         }
         pureBlackObserver = PureBlackTheme.registerObserver(context) {
             if (Utilities.ATLEAST_S) {
@@ -103,10 +126,27 @@ class ThemeProvider(
         }
     }
 
+    private fun refreshSystemColorScheme() {
+        if (!Utilities.ATLEAST_S) return
+        systemOverlayColorScheme = SystemColorScheme(context)
+        if (isUsingSystemAccent) {
+            notifyColorSchemeChanged()
+        }
+    }
+
+    private fun hasSameSystemPalette(first: ColorScheme, second: ColorScheme): Boolean {
+        return first.accent1[600] == second.accent1[600] &&
+            first.accent1[200] == second.accent1[200] &&
+            first.accent2[800] == second.accent2[800] &&
+            first.neutral1[50] == second.neutral1[50] &&
+            first.neutral1[900] == second.neutral1[900]
+    }
+
     private fun registerOverlayChangedListener() {
         val packageFilter = IntentFilter("android.intent.action.OVERLAY_CHANGED")
         packageFilter.addDataScheme("package")
         packageFilter.addDataSchemeSpecificPart("android", PatternMatcher.PATTERN_LITERAL)
+        packageFilter.addDataSchemeSpecificPart("android:", PatternMatcher.PATTERN_PREFIX)
         ContextCompat.registerReceiver(
             context,
             overlayChangedReceiver,
@@ -118,8 +158,40 @@ class ThemeProvider(
         overlayReceiverRegistered = true
     }
 
+    private fun registerThemeCustomizationObserver() {
+        val resolver = context.contentResolver ?: return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                refreshSystemColorScheme()
+            }
+        }
+        runCatching {
+            resolver.registerContentObserver(
+                Settings.Secure.getUriFor("theme_customization_overlay_packages"),
+                false,
+                observer,
+            )
+            themeCustomizationObserver = observer
+        }
+    }
+
+    private fun registerComponentCallbacks() {
+        runCatching {
+            context.registerComponentCallbacks(componentCallbacks)
+            componentCallbacksRegistered = true
+        }
+    }
+
     val colorScheme get() = when (val accentColor = this.accentColor) {
         is ColorOption.SystemAccent -> systemColorScheme
+
+        is ColorOption.Default -> {
+            if (Utilities.ATLEAST_S) {
+                systemColorScheme
+            } else {
+                getColorScheme(ColorOption.LawnchairBlue.color, colorStyle.style)
+            }
+        }
 
         is ColorOption.WallpaperPrimary -> {
             val wallpaperPrimary = wallpaperManager.wallpaperColors?.primaryColor
@@ -127,8 +199,6 @@ class ThemeProvider(
         }
 
         is ColorOption.CustomColor -> getColorScheme(accentColor.color, colorStyle.style)
-
-        else -> getColorScheme(ColorOption.LawnchairBlue.color, colorStyle.style)
     }
 
     private val systemColorScheme get() = when {
@@ -172,6 +242,14 @@ class ThemeProvider(
         wallpaperManager.removeOnChangeListener(wallpaperColorsListener)
         PureBlackTheme.unregisterObserver(context, pureBlackObserver)
         pureBlackObserver = null
+        themeCustomizationObserver?.let { observer ->
+            runCatching { context.contentResolver?.unregisterContentObserver(observer) }
+        }
+        themeCustomizationObserver = null
+        if (componentCallbacksRegistered) {
+            runCatching { context.unregisterComponentCallbacks(componentCallbacks) }
+            componentCallbacksRegistered = false
+        }
         if (overlayReceiverRegistered) {
             context.unregisterReceiver(overlayChangedReceiver)
             overlayReceiverRegistered = false

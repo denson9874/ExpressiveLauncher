@@ -128,7 +128,7 @@ fun MainSwitchPreference(
             onClick = { wrappedOnCheckedChange(!checked) },
             selected = checked,
             shapes = ListItemDefaults.shapes().copy(
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.extraLarge,
                 selectedShape = MaterialTheme.shapes.extraLarge,
                 pressedShape = CircleShape,
                 focusedShape = CircleShape,

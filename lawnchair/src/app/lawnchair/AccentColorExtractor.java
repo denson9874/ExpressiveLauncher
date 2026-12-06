@@ -59,6 +59,9 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
 
     @Nullable
     protected SparseIntArray generateColorsOverride(ColorScheme colorScheme) {
+        if (mThemeProvider.isUsingSystemAccent()) {
+            return null;
+        }
         SparseIntArray colorRes = new SparseIntArray(5 * 13);
 
         addColorsToArray(colorScheme.getAccent1(), ACCENT1_RES, colorRes);
@@ -72,8 +75,14 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
 
     @Override
     public void applyColorsOverride(Context base, WallpaperColors colors) {
-        RemoteViews.ColorResources res =
-                RemoteViews.ColorResources.create(base, generateColorsOverride(colors));
+        if (mThemeProvider.isUsingSystemAccent()) {
+            return;
+        }
+        SparseIntArray overrides = generateColorsOverride(mThemeProvider.getColorScheme());
+        if (overrides == null) {
+            return;
+        }
+        RemoteViews.ColorResources res = RemoteViews.ColorResources.create(base, overrides);
         if (res != null) {
             res.apply(base);
         }

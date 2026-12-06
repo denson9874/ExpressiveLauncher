@@ -61,6 +61,7 @@ import java.util.List;
 
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.ui.popup.LauncherOptionsPopup;
 
 /**
@@ -167,16 +168,17 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             RectF targetRect,
             List<OptionItem> items,
             boolean shouldAddArrow) {
-        return show(activityContext, targetRect, items, shouldAddArrow, 0 /* width */);
+        return show(activityContext, targetRect, items, shouldAddArrow, 0 /* width */,
+                false /* preferBelow */);
     }
 
-    @Nullable
-    private static <T extends Context & ActivityContext> OptionsPopupView<T> show(
-            @Nullable ActivityContext activityContext,
+    public static <T extends Context & ActivityContext> OptionsPopupView<T> show(
+            ActivityContext activityContext,
             RectF targetRect,
             List<OptionItem> items,
             boolean shouldAddArrow,
-            int width) {
+            int width,
+            boolean preferBelow) {
         if (activityContext == null) {
             return null;
         }
@@ -184,14 +186,21 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
                 .inflate(R.layout.longpress_options_menu, activityContext.getDragLayer(), false);
         popup.mTargetRect = targetRect;
         popup.setShouldAddArrow(shouldAddArrow);
+        popup.setPreferBelow(preferBelow);
 
+        int textColor = ColorTokens.TextColorPrimary.resolveColor(popup.getContext());
         for (OptionItem item : items) {
             DeepShortcutView view = popup.inflateAndAdd(R.layout.system_shortcut, popup);
             if (width > 0) {
                 view.getLayoutParams().width = width;
             }
-            view.getIconView().setBackgroundDrawable(item.icon);
+            Drawable icon = item.icon != null ? item.icon.mutate() : null;
+            if (icon != null) {
+                icon.setTint(textColor);
+            }
+            view.getIconView().setBackgroundDrawable(icon);
             view.getBubbleText().setText(item.label);
+            view.getBubbleText().setTextColor(textColor);
             view.setOnClickListener(popup);
             view.setOnLongClickListener(popup);
             popup.mItemMap.put(view, item);

@@ -251,6 +251,7 @@ class ExpressiveM3Cohesion52Test {
         assertThat((rows[0].layoutParams as LinearLayout.LayoutParams).bottomMargin).isEqualTo(expectedGap)
 
         assertThat(rows[1].background).isInstanceOf(GradientDrawable::class.java)
+        assertThat((rows[1].background as GradientDrawable).cornerRadius).isEqualTo(expectedInner)
         assertThat((rows[1].layoutParams as LinearLayout.LayoutParams).bottomMargin).isEqualTo(expectedGap)
 
         val lastRadii = (rows[2].background as GradientDrawable).cornerRadii!!

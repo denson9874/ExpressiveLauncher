@@ -26,6 +26,10 @@ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCH
 import static com.android.launcher3.util.SplitConfigurationOptions.STAGE_POSITION_BOTTOM_OR_RIGHT;
 
 import android.app.ActivityOptions;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -68,6 +72,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import app.lawnchair.util.RecentHelper;
+import app.lawnchair.util.TaskUtilLockState;
 
 /**
  * Represents a system shortcut that can be shown for a recent task. Appears as a single entry in
@@ -400,12 +407,23 @@ public interface TaskShortcutFactory {
     };
 
     TaskShortcutFactory FREE_FORM = new TaskShortcutFactory() {
+        private static final String LMO_FREEFORM_PKG = "com.libremobileos.freeform";
+        private static final String LMO_FREEFORM_ACTION =
+                "com.libremobileos.freeform.START_FREEFORM";
+        private static final String LMO_FREEFORM_PERMISSION =
+                "com.libremobileos.permission.START_FREEFORM";
+
         @Override
         public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
                 TaskContainer taskContainer) {
             final Task task = taskContainer.getTask();
             if (!task.isDockable) {
                 return null;
+            }
+            Context context = container.asContext();
+            if (isLmoFreeformAvailable(context, task)) {
+                return Collections.singletonList(
+                        new LmoFreeformSystemShortcut(container, taskContainer));
             }
             if (!isAvailable(container)) {
                 return null;
@@ -417,6 +435,22 @@ public interface TaskShortcutFactory {
                     LAUNCHER_SYSTEM_SHORTCUT_FREE_FORM_TAP));
         }
 
+        private boolean isLmoFreeformAvailable(Context context, Task task) {
+            ComponentName topComponent = task.getTopComponent();
+            if (topComponent == null) {
+                topComponent = task.key != null ? task.key.getComponent() : null;
+            }
+            if (topComponent == null) {
+                return false;
+            }
+            if (context.checkSelfPermission(LMO_FREEFORM_PERMISSION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+            Intent broadcast = new Intent(LMO_FREEFORM_ACTION).setPackage(LMO_FREEFORM_PKG);
+            return !context.getPackageManager().queryBroadcastReceivers(broadcast, 0).isEmpty();
+        }
+
         private boolean isAvailable(RecentsViewContainer container) {
             return Settings.Global.getInt(
                     container.asContext().getContentResolver(),
@@ -424,6 +458,48 @@ public interface TaskShortcutFactory {
                     && !DesktopModeStatus.canEnterDesktopMode(container.asContext());
         }
     };
+
+    class LmoFreeformSystemShortcut extends SystemShortcut<RecentsViewContainer> {
+        private static final String LMO_FREEFORM_PKG = "com.libremobileos.freeform";
+        private static final String LMO_FREEFORM_ACTION =
+                "com.libremobileos.freeform.START_FREEFORM";
+
+        private final TaskContainer mTaskContainer;
+
+        public LmoFreeformSystemShortcut(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            super(R.drawable.ic_caption_desktop_button_foreground,
+                    R.string.recent_task_option_freeform, container,
+                    taskContainer.getItemInfo(), taskContainer.getTaskView());
+            mTaskContainer = taskContainer;
+        }
+
+        @Override
+        public void onClick(View view) {
+            dismissTaskMenuView();
+            final Task task = mTaskContainer.getTask();
+            ComponentName cmp = task.getTopComponent();
+            if (cmp == null && task.key != null) {
+                cmp = task.key.getComponent();
+            }
+            if (cmp == null || task.key == null) {
+                return;
+            }
+            final ComponentName targetCmp = cmp;
+            RecentsView rv = mTarget.getOverviewPanel();
+            rv.finishRecentsAnimation(true /* toRecents */, false /* shouldPip */, () -> {
+                mTarget.returnToHomescreen();
+                Context context = mTarget.asContext();
+                Intent intent = new Intent(LMO_FREEFORM_ACTION)
+                        .setPackage(LMO_FREEFORM_PKG)
+                        .putExtra("packageName", targetCmp.getPackageName())
+                        .putExtra("activityName", targetCmp.getClassName())
+                        .putExtra("userId", task.key.userId)
+                        .putExtra("taskId", task.key.id);
+                context.sendBroadcast(intent);
+            });
+        }
+    }
 
     TaskShortcutFactory PIN = new TaskShortcutFactory() {
         @Override
@@ -566,6 +642,37 @@ public interface TaskShortcutFactory {
         @Override
         public boolean showForDesktopTask() {
             return true;
+        }
+    };
+
+    TaskShortcutFactory LOCK_TASK = new TaskShortcutFactory() {
+        @Override
+        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
+                TaskContainer taskContainer) {
+            Task task = taskContainer.getTask();
+            if (task == null || task.key == null || task.key.getComponent() == null) {
+                return null;
+            }
+            Context context = container.asContext();
+            boolean isLocked = RecentHelper.INSTANCE.isAppLocked(task.key.getPackageName(), context);
+            int iconRes = isLocked ? R.drawable.ic_lock_open : R.drawable.ic_lock;
+            int labelRes = isLocked ? R.string.action_unlock_task : R.string.action_lock_task;
+            return Collections.singletonList(new SystemShortcut<RecentsViewContainer>(
+                    iconRes, labelRes, container,
+                    taskContainer.getItemInfo(), taskContainer.getTaskView()) {
+                @Override
+                public void onClick(View view) {
+                    dismissTaskMenuView();
+                    ComponentName cmp = task.key.getComponent();
+                    if (cmp == null) {
+                        return;
+                    }
+                    boolean nextLocked = !RecentHelper.INSTANCE.isAppLocked(
+                            task.key.getPackageName(), context);
+                    TaskUtilLockState.INSTANCE.setTaskLockState(
+                            context, cmp, nextLocked, task.key);
+                }
+            });
         }
     };
 }

@@ -30,10 +30,12 @@ import static com.android.wm.shell.Flags.enableGsf;
 import android.animation.AnimatorSet;
 import android.animation.LayoutTransition;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -43,8 +45,11 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.LayoutRes;
+import androidx.core.graphics.ColorUtils;
 
 import app.lawnchair.flags.FrameworkFlagsCompat;
+import app.lawnchair.theme.PureBlackTheme;
+import app.lawnchair.theme.color.tokens.ColorTokens;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BubbleTextView;
@@ -284,8 +289,34 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
                     R.layout.system_shortcut_rows_container,
                     R.layout.system_shortcut);
         }
+        applyMultiGroupOuterBacking();
         show();
         loadAppShortcuts(itemInfo);
+    }
+
+    private void applyMultiGroupOuterBacking() {
+        int visibleChildCount = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i).getVisibility() == VISIBLE) {
+                visibleChildCount++;
+            }
+        }
+        if (visibleChildCount <= 1) {
+            setBackground(null);
+            return;
+        }
+        Context context = getContext();
+        boolean isPureBlackDark = PureBlackTheme.isEnabled(context)
+                && Utilities.isDarkTheme(context);
+        int backingColor = isPureBlackDark
+                ? 0xE6000000
+                : ColorUtils.setAlphaComponent(
+                        ColorTokens.SurfaceDimColor.resolveColor(context), 216);
+        GradientDrawable outerBacking = new GradientDrawable();
+        outerBacking.setShape(GradientDrawable.RECTANGLE);
+        outerBacking.setCornerRadius(getResources().getDimension(R.dimen.popup_outer_radius));
+        outerBacking.setColor(backingColor);
+        setBackground(outerBacking);
     }
 
     /**
@@ -553,6 +584,7 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
     protected View initializeSystemShortcut(int resId, ViewGroup container, SystemShortcut info,
             boolean shouldAppendSpacer) {
         View view = inflateAndAdd(resId, container);
+        int textColor = ColorTokens.TextColorPrimary.resolveColor(getContext());
         if (view instanceof DeepShortcutView) {
             // System shortcut takes entire row with icon and text
             final DeepShortcutView shortcutView = (DeepShortcutView) view;
@@ -561,9 +593,15 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
                         Typeface.create(GOOGLE_SANS_FLEX_LABEL_LARGE, Typeface.NORMAL));
             }
             info.setIconAndLabelFor(shortcutView.getIconView(), shortcutView.getBubbleText());
+            shortcutView.getBubbleText().setTextColor(textColor);
+            if (shortcutView.getIconView().getBackground() != null) {
+                shortcutView.getIconView().getBackground().mutate().setTint(textColor);
+            }
         } else if (view instanceof ImageView) {
             // System shortcut is just an icon
-            info.setIconAndContentDescriptionFor((ImageView) view);
+            ImageView iconView = (ImageView) view;
+            info.setIconAndContentDescriptionFor(iconView);
+            iconView.setImageTintList(ColorStateList.valueOf(textColor));
             if (shouldAppendSpacer) inflateAndAdd(R.layout.system_shortcut_spacer, container);
             view.setTooltipText(view.getContentDescription());
         }

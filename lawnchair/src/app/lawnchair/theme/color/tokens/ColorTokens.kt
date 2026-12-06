@@ -3,6 +3,7 @@ package app.lawnchair.theme.color.tokens
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import app.lawnchair.theme.PureBlackTheme
 
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 object ColorTokens {
@@ -125,7 +126,16 @@ object ColorTokens {
 
     @JvmField val AllAppsHeaderProtectionColor = DayNightColorToken(SurfaceContainerHighest, SurfaceContainerLow)
 
-    @JvmField val AllAppsScrimColor = StaticColorToken(0x404040).setAlpha(.40f)
+    @JvmField val AllAppsScrimColor = DayNightColorToken(
+        StaticColorToken(0x404040).setAlpha(.40f),
+        WithContextColorToken(StaticColorToken(0x404040).setAlpha(.40f)) { context ->
+            if (PureBlackTheme.isEnabled(context)) {
+                StaticColorToken(PureBlackTheme.SURFACE.toLong())
+            } else {
+                this
+            }
+        },
+    )
 
     @JvmField val AllAppsTabBackground = DayNightColorToken(
         Neutral1_100,

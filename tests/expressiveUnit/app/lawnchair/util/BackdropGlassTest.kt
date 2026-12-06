@@ -23,5 +23,6 @@ class BackdropGlassTest {
         assertThat(BackdropGlass.isEnabled(true, false, true, true)).isFalse() // toggle off
         assertThat(BackdropGlass.isEnabled(true, true, false, true)).isFalse() // no window blur
         assertThat(BackdropGlass.isEnabled(true, true, true, false)).isFalse() // Battery Saver
+        assertThat(BackdropGlass.isEnabled(true, true, true, true, true)).isFalse() // Pure Black Dark
     }
 }

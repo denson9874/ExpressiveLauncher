@@ -58,6 +58,10 @@
          sees it denied and fails closed, as before. -->
     <uses-permission android:name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
 
+    <!-- ExpressiveOS LMOFreeform launch broadcast from Recents TaskMenuView. signature|privileged:
+         granted on ExpressiveOS via privapp-permissions; silently denied/hidden on other ROMs. -->
+    <uses-permission android:name="com.libremobileos.permission.START_FREEFORM" />
+
     <!-- Permission required to start a WidgetPickerActivity. -->
     <permission android:name="${applicationId}.permission.START_WIDGET_PICKER_ACTIVITY"
         android:protectionLevel="signature|privileged" />

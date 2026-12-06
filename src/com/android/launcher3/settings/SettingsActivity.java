@@ -62,6 +62,9 @@ import com.android.launcher3.states.RotationHelper;
 import com.android.launcher3.util.DisplayController;
 import com.android.launcher3.util.SettingsCache;
 
+import app.lawnchair.ui.preferences.PreferenceActivity;
+import app.lawnchair.ui.preferences.navigation.Root;
+
 /**
  * Settings activity for Launcher. Currently implements the following setting: Allow rotation
  */
@@ -88,6 +91,14 @@ public class SettingsActivity extends FragmentActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Intent incoming = getIntent();
+        String rootKey = incoming != null ? incoming.getStringExtra(EXTRA_FRAGMENT_ROOT_KEY) : null;
+        if (!DEVELOPER_OPTIONS_KEY.equals(rootKey)) {
+            Intent redirect = PreferenceActivity.Companion.createIntent(this, Root.INSTANCE);
+            startActivity(redirect);
+            finish();
+            return;
+        }
         setContentView(R.layout.settings_activity);
 
         setActionBar(findViewById(R.id.action_bar));

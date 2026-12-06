@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
+import app.lawnchair.ui.theme.LocalPureBlackEnabled
+import app.lawnchair.ui.theme.isSelectedThemeDark
 import com.android.launcher3.R
 import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerColors
 
@@ -31,9 +33,10 @@ import com.android.launcher3.widgetpicker.ui.theme.WidgetPickerColors
 @Composable
 fun expressiveWidgetPickerColors(): WidgetPickerColors {
     val cs = MaterialTheme.colorScheme
+    val usePureBlackCanvas = LocalPureBlackEnabled.current && isSelectedThemeDark
     return WidgetPickerColors(
         // Bottom Sheet
-        sheetBackground = cs.surfaceContainerLow,
+        sheetBackground = if (usePureBlackCanvas) cs.surface else cs.surfaceContainerLow,
         dragHandle = cs.outline,
         sheetTitle = cs.onSurface,
         sheetDescription = cs.onSurfaceVariant,

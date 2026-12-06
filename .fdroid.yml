@@ -13,5 +13,5 @@ Donate: https://www.paypal.com/ncp/payment/9RB3TYYQ6FWE2
 
 AutoUpdateMode: Version qa-v%v
 UpdateCheckMode: Tags
-CurrentVersion: 5.2.6
-CurrentVersionCode: 89
+CurrentVersion: 5.2.7
+CurrentVersionCode: 90

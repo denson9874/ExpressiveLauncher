@@ -20,7 +20,11 @@ data class ResourceDrawableToken<T : Drawable>(@DrawableRes private val resId: I
 
     @Suppress("UNCHECKED_CAST")
     override fun resolve(context: Context, scheme: ColorScheme, uiColorMode: UiColorMode): T {
-        return AppCompatResources.getDrawable(context, resId) as T
+        val base = checkNotNull(AppCompatResources.getDrawable(context, resId)) {
+            "Unable to resolve drawable resource $resId"
+        }
+        val fresh = base.constantState?.newDrawable(context.resources)?.mutate() ?: base.mutate()
+        return fresh as T
     }
 }
 

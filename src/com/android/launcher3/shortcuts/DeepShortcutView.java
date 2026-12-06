@@ -24,6 +24,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -41,8 +42,12 @@ import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.BubbleTextView;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
+import com.android.launcher3.icons.BitmapInfo;
+import com.android.launcher3.icons.CacheableShortcutInfo;
+import com.android.launcher3.icons.mono.ThemedIconDrawable;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.views.BubbleTextHolder;
@@ -84,7 +89,12 @@ public class DeepShortcutView extends FrameLayout implements BubbleTextHolder {
         super.onFinishInflate();
         mBubbleText = findViewById(R.id.bubble_text);
         mBubbleText.setHideBadge(true);
+        mBubbleText.setTextColor(ColorTokens.TextColorPrimary.resolveColor(getContext()));
         mIconView = findViewById(R.id.icon);
+        if (mIconView != null && mIconView.getBackground() != null) {
+            mIconView.getBackground().mutate().setTint(
+                    ColorTokens.PopupColorSecondary.resolveColor(getContext()));
+        }
         tryUpdateTextBackground();
     }
 
@@ -151,10 +161,26 @@ public class DeepShortcutView extends FrameLayout implements BubbleTextHolder {
     /** package private **/
     public void applyShortcutInfo(WorkspaceItemInfo info, ShortcutInfo detail,
             PopupContainerWithArrow container) {
+        applyShortcutInfo(info, detail, container, null);
+    }
+
+    /** package private **/
+    public void applyShortcutInfo(WorkspaceItemInfo info, ShortcutInfo detail,
+            PopupContainerWithArrow container, @Nullable Drawable tonalIcon) {
         mInfo = info;
         mDetail = detail;
         mBubbleText.applyFromWorkspaceItem(info);
-        mIconView.setBackground(guardLowContrastShortcutIcon(getContext(), mBubbleText.getIcon()));
+        mBubbleText.setTextColor(ColorTokens.TextColorPrimary.resolveColor(getContext()));
+        Drawable resolvedIcon = tonalIcon;
+        if (resolvedIcon == null && info.bitmap != null && info.bitmap.getThemedBitmap() != null) {
+            resolvedIcon = info.newIcon(
+                    getContext(),
+                    BitmapInfo.FLAG_THEMED | BitmapInfo.FLAG_NO_BADGE);
+        }
+        if (resolvedIcon == null) {
+            resolvedIcon = guardLowContrastShortcutIcon(getContext(), mBubbleText.getIcon());
+        }
+        mIconView.setBackground(resolvedIcon);
 
         // Use the long label as long as it exists and fits.
         CharSequence longLabel = mDetail.getLongLabel();
@@ -168,6 +194,43 @@ public class DeepShortcutView extends FrameLayout implements BubbleTextHolder {
         mBubbleText.setOnClickListener(container.getItemClickListener());
         mBubbleText.setOnLongClickListener(container.getItemDragHandler());
         mBubbleText.setOnTouchListener(container.getItemDragHandler());
+    }
+
+    /**
+     * Builds an M3 Expressive tonal circle + monochrome glyph drawable when the shortcut's
+     * {@link AdaptiveIconDrawable} provides a monochrome layer on Android 13+.
+     */
+    @Nullable
+    public static Drawable tryBuildTonalShortcutIcon(Context context, ShortcutInfo detail) {
+        if (!Utilities.ATLEAST_T || detail == null) {
+            return null;
+        }
+        int density = LauncherAppState.getIDP(context).fillResIconDpi;
+        Drawable raw = CacheableShortcutInfo.getIcon(context, detail, density);
+        if (!(raw instanceof AdaptiveIconDrawable adaptive)) {
+            return null;
+        }
+        Drawable mono = adaptive.getMonochrome();
+        if (mono == null) {
+            return null;
+        }
+        Drawable glyph = (mono.getConstantState() != null
+                ? mono.getConstantState().newDrawable(context.getResources())
+                : mono).mutate();
+        int[] themedColors = ThemedIconDrawable.getColors(context);
+        int bgColor = themedColors[0];
+        int fgColor = themedColors[1];
+        if (Color.alpha(bgColor) == 0) {
+            bgColor = ColorTokens.PopupColorSecondary.resolveColor(context);
+        }
+        GradientDrawable plate = new GradientDrawable();
+        plate.setShape(GradientDrawable.OVAL);
+        plate.setColor(bgColor);
+        glyph.setTint(fgColor);
+        LayerDrawable layered = new LayerDrawable(new Drawable[] { plate, glyph });
+        int inset = Math.round(-2f * context.getResources().getDisplayMetrics().density);
+        layered.setLayerInset(1, inset, inset, inset, inset);
+        return layered;
     }
 
     private static final int ICON_CONTRAST_SAMPLE_SIZE = 16;

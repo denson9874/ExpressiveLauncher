@@ -95,6 +95,10 @@ class LawnchairOverviewActionsView @JvmOverloads constructor(
             MSDLPlayerWrapper.INSTANCE.get(context).playToken(MSDLToken.TAP_MEDIUM_EMPHASIS)
             mCallbacks?.onLens()
         }
+        lockedAction.setOnClickListener {
+            MSDLPlayerWrapper.INSTANCE.get(context).playToken(MSDLToken.TAP_MEDIUM_EMPHASIS)
+            mCallbacks?.onLocked()
+        }
 
         prefs.recentsActionClearAll.subscribeChanges(this, ::updateVisibilities)
         prefs.recentsActionLens.subscribeChanges(this, ::updateVisibilities)

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.graphics.Point;
 import android.os.Bundle;
 import android.os.DeadObjectException;
@@ -24,6 +25,8 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
 import app.lawnchair.FeedBridge;
+import app.lawnchair.theme.color.tokens.ColorTokens;
+import com.android.launcher3.Utilities;
 import java.lang.ref.WeakReference;
 
 public class LauncherClient {
@@ -353,8 +356,18 @@ public class LauncherClient {
                 } else {
                     Bundle bundle = new Bundle();
                     bundle.putParcelable("layout_params", mLayoutParams);
-                    bundle.putParcelable("configuration", mActivity.getResources().getConfiguration());
+                    boolean isDark = Utilities.isDarkTheme(mActivity);
+                    Configuration overlayConfig = new Configuration(
+                            mActivity.getResources().getConfiguration());
+                    overlayConfig.uiMode = (overlayConfig.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                            | (isDark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+                    bundle.putParcelable("configuration", overlayConfig);
                     bundle.putInt("client_options", mFlags);
+                    bundle.putBoolean("is_background_dark", isDark);
+                    bundle.putInt("background_color_hint",
+                            ColorTokens.Surface.resolveColor(mActivity));
+                    bundle.putInt("background_secondary_color_hint",
+                            ColorTokens.SurfaceContainer.resolveColor(mActivity));
                     if (mLayoutBundle != null) {
                         bundle.putAll(mLayoutBundle);
                     }

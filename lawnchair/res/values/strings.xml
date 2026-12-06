@@ -1294,4 +1294,8 @@
     <string name="folder_widget_default">Default</string>
     <string name="debug_menu_label">Debug menu</string>
     <string name="expressive_pro_support_title">Support &amp; Manual Key Issuance</string>
+    <string name="expressive_studio_label" translatable="false">Expressive Studio</string>
+    <string name="action_app_lock" tools:ignore="MissingTranslation">App Lock</string>
+    <string name="action_lock_task" tools:ignore="MissingTranslation">Lock task</string>
+    <string name="action_unlock_task" tools:ignore="MissingTranslation">Unlock task</string>
 </resources>
