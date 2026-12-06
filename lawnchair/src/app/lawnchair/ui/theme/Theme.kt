@@ -55,6 +55,8 @@ import app.lawnchair.preferences2.preferenceManager2
 import app.lawnchair.theme.PureBlackTheme
 import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.theme.color.ColorOption
+import app.lawnchair.theme.color.ColorStyle
+import app.lawnchair.theme.color.TonalSpot
 import app.lawnchair.theme.toComposeColorScheme
 import app.lawnchair.ui.preferences.components.ThemeChoice
 import app.lawnchair.wallpaper.WallpaperManagerCompat
@@ -127,8 +129,12 @@ fun ComponentActivity.EdgeToEdge() {
 internal fun shouldUseDynamicSystemColorScheme(
     sdkInt: Int,
     accentColor: ColorOption,
-): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-    (accentColor is ColorOption.SystemAccent || accentColor is ColorOption.Default)
+    colorStyle: ColorStyle? = null,
+): Boolean = sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (
+    accentColor is ColorOption.SystemAccent ||
+        accentColor is ColorOption.Default ||
+        (accentColor is ColorOption.WallpaperPrimary && colorStyle == TonalSpot)
+    )
 
 @Composable
 fun getColorScheme(darkTheme: Boolean): ColorScheme {
@@ -159,7 +165,7 @@ fun getColorScheme(darkTheme: Boolean): ColorScheme {
         }
     }
 
-    val baseColorScheme = if (shouldUseDynamicSystemColorScheme(Build.VERSION.SDK_INT, accentColor)) {
+    val baseColorScheme = if (shouldUseDynamicSystemColorScheme(Build.VERSION.SDK_INT, accentColor, colorStyle)) {
         remember(context, darkTheme, themeRevision, uiMode) {
             if (darkTheme) {
                 dynamicDarkColorScheme(context)

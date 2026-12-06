@@ -51,6 +51,7 @@ import app.lawnchair.smartspace.model.SmartspaceTimeFormat
 import app.lawnchair.theme.color.ColorMode
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.ColorStyle
+import app.lawnchair.theme.color.TonalSpot
 import app.lawnchair.ui.popup.LauncherOptionsPopup
 import app.lawnchair.ui.popup.toOptionOrderString
 import app.lawnchair.ui.preferences.components.HiddenAppsInSearch
@@ -64,6 +65,7 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.ENABLE_TWOLINE_ALLAPPS_TOGGLE
 import com.android.launcher3.R
+import com.android.launcher3.Utilities
 import com.android.launcher3.Workspace
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppComponent
@@ -110,6 +112,7 @@ class PreferenceManager2(
     private val resourceProvider = DynamicResource.provider(context)
     private val legacyHiddenAppsKey = stringSetPreferencesKey(name = "hidden_apps")
     private val encryptedHiddenAppsKey = stringPreferencesKey(name = "hidden_apps_encrypted")
+    private val monetSystemSyncV528Key = booleanPreferencesKey(name = "monet_system_sync_v528")
     private val hiddenAppsCodec = HiddenAppsCodec(context)
     private var liveInformationManager: LiveInformationManager =
         LiveInformationManager.getInstance(context)
@@ -243,7 +246,11 @@ class PreferenceManager2(
 
     val colorStyle = preference(
         key = stringPreferencesKey("color_style"),
-        defaultValue = ColorStyle.fromString(context.getString(R.string.config_default_color_style)),
+        defaultValue = if (Utilities.ATLEAST_S) {
+            TonalSpot
+        } else {
+            ColorStyle.fromString(context.getString(R.string.config_default_color_style))
+        },
         parse = ColorStyle::fromString,
         save = ColorStyle::toString,
         onSet = { reloadHelper.restart() },
@@ -365,7 +372,11 @@ class PreferenceManager2(
         parse = ColorOption::fromString,
         save = ColorOption::toString,
         onSet = { reloadHelper.recreate() },
-        defaultValue = ColorOption.fromString(context.getString(R.string.config_default_accent_color)),
+        defaultValue = if (Utilities.ATLEAST_S) {
+            ColorOption.SystemAccent
+        } else {
+            ColorOption.fromString(context.getString(R.string.config_default_accent_color))
+        },
     )
 
     val hiddenApps = preference(
@@ -994,6 +1005,8 @@ class PreferenceManager2(
     )
 
     init {
+        migrateLegacyMonetPreferencesIfNeeded()
+
         preferencesDataStore.data
             .onEach { cachedPreferences = it }
             .launchIn(scope)
@@ -1087,6 +1100,41 @@ class PreferenceManager2(
             runCatching { kotlinxJson.decodeFromString<GestureHandlerConfig>(it) }
                 .getOrDefault(GestureHandlerConfig.NoOp)
         } ?: GestureHandlerConfig.NoOp
+    }
+
+    fun migrateLegacyMonetPreferencesIfNeeded() {
+        if (!Utilities.ATLEAST_S || cachedPreferences[monetSystemSyncV528Key] == true) {
+            return
+        }
+        val accentKey = stringPreferencesKey("accent_color")
+        val styleKey = stringPreferencesKey("color_style")
+        val secondaryAccentKeys = listOf(
+            stringPreferencesKey("stroke_color"),
+            stringPreferencesKey("work_profile_tab_background_color"),
+            stringPreferencesKey("notification_dot_color"),
+        )
+        val legacyWallpaperValues = setOf("wallpaper_primary", "wallpaper", "default")
+        runBlocking {
+            preferencesDataStore.edit { prefs ->
+                if (prefs[monetSystemSyncV528Key] != true) {
+                    val savedAccent = prefs[accentKey]
+                    if (savedAccent == null || savedAccent in legacyWallpaperValues) {
+                        prefs[accentKey] = ColorOption.SystemAccent.toString()
+                    }
+                    val savedStyle = prefs[styleKey]
+                    if (savedStyle == null || savedStyle == "expressive") {
+                        prefs[styleKey] = TonalSpot.toString()
+                    }
+                    for (secKey in secondaryAccentKeys) {
+                        if (prefs[secKey] in setOf("wallpaper_primary", "wallpaper")) {
+                            prefs[secKey] = ColorOption.SystemAccent.toString()
+                        }
+                    }
+                    prefs[monetSystemSyncV528Key] = true
+                }
+            }
+            cachedPreferences = preferencesDataStore.data.first()
+        }
     }
 
     private fun initializeIconShape(shape: IconShape) {

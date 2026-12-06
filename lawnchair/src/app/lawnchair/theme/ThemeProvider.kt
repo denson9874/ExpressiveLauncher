@@ -20,6 +20,7 @@ import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.ColorStyle
 import app.lawnchair.theme.color.MonetColorSchemeCompat
 import app.lawnchair.theme.color.SystemColorScheme
+import app.lawnchair.theme.color.TonalSpot
 import app.lawnchair.ui.theme.getSystemAccent
 import app.lawnchair.wallpaper.WallpaperManagerCompat
 import com.android.launcher3.Utilities
@@ -99,8 +100,11 @@ class ThemeProvider(
     }
 
     val isUsingSystemAccent: Boolean
-        get() = Utilities.ATLEAST_S &&
-            (accentColor is ColorOption.SystemAccent || accentColor is ColorOption.Default)
+        get() = Utilities.ATLEAST_S && (
+            accentColor is ColorOption.SystemAccent ||
+                accentColor is ColorOption.Default ||
+                (accentColor is ColorOption.WallpaperPrimary && colorStyle == TonalSpot)
+            )
 
     init {
         if (Utilities.ATLEAST_S) {
@@ -194,8 +198,12 @@ class ThemeProvider(
         }
 
         is ColorOption.WallpaperPrimary -> {
-            val wallpaperPrimary = wallpaperManager.wallpaperColors?.primaryColor
-            getColorScheme(wallpaperPrimary ?: ColorOption.LawnchairBlue.color, colorStyle.style)
+            if (Utilities.ATLEAST_S && colorStyle == TonalSpot) {
+                systemColorScheme
+            } else {
+                val wallpaperPrimary = wallpaperManager.wallpaperColors?.primaryColor
+                getColorScheme(wallpaperPrimary ?: ColorOption.LawnchairBlue.color, colorStyle.style)
+            }
         }
 
         is ColorOption.CustomColor -> getColorScheme(accentColor.color, colorStyle.style)

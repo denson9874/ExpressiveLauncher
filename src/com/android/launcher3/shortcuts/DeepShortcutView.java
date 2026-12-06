@@ -20,11 +20,17 @@ import android.content.Context;
 import android.content.pm.ShortcutInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.AdaptiveIconDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -52,6 +58,7 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.popup.PopupContainerWithArrow;
 import com.android.launcher3.views.BubbleTextHolder;
 
+import app.lawnchair.theme.PureBlackTheme;
 import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.util.DrawableUtilsKt;
 
@@ -198,39 +205,334 @@ public class DeepShortcutView extends FrameLayout implements BubbleTextHolder {
 
     /**
      * Builds an M3 Expressive tonal circle + monochrome glyph drawable when the shortcut's
-     * {@link AdaptiveIconDrawable} provides a monochrome layer on Android 13+.
+     * {@link AdaptiveIconDrawable} provides a monochrome layer on Android 13+, or replaces
+     * unthemed near-white ({@code #F0F0F0}–{@code #FFFFFF}) shortcut plates in Dark / Pure Black
+     * popups with a neutral dark tonal circle ({@code #26262B}).
      */
     @Nullable
     public static Drawable tryBuildTonalShortcutIcon(Context context, ShortcutInfo detail) {
-        if (!Utilities.ATLEAST_T || detail == null) {
+        if (detail == null) {
             return null;
         }
         int density = LauncherAppState.getIDP(context).fillResIconDpi;
         Drawable raw = CacheableShortcutInfo.getIcon(context, detail, density);
-        if (!(raw instanceof AdaptiveIconDrawable adaptive)) {
+        if (raw == null) {
             return null;
         }
-        Drawable mono = adaptive.getMonochrome();
-        if (mono == null) {
+        if (Utilities.ATLEAST_T && raw instanceof AdaptiveIconDrawable adaptive) {
+            Drawable mono = adaptive.getMonochrome();
+            if (mono != null) {
+                Drawable glyph = cloneDrawable(context, mono);
+                int[] themedColors = ThemedIconDrawable.getColors(context);
+                int bgColor = themedColors[0];
+                int fgColor = themedColors[1];
+                if (Color.alpha(bgColor) == 0) {
+                    bgColor = ColorTokens.PopupColorSecondary.resolveColor(context);
+                }
+                GradientDrawable plate = new GradientDrawable();
+                plate.setShape(GradientDrawable.OVAL);
+                plate.setColor(bgColor);
+                glyph.setTint(fgColor);
+                LayerDrawable layered = new LayerDrawable(new Drawable[] { plate, glyph });
+                int inset = Math.round(-2f * context.getResources().getDisplayMetrics().density);
+                layered.setLayerInset(1, inset, inset, inset, inset);
+                return layered;
+            }
+        }
+        return tryReplateNearWhiteShortcutForDark(context, raw);
+    }
+
+    @VisibleForTesting
+    public static final int PURE_BLACK_SHORTCUT_PLATE_COLOR = 0xFF26262B;
+
+    private static Drawable cloneDrawable(Context context, Drawable src) {
+        return (src.getConstantState() != null
+                ? src.getConstantState().newDrawable(context.getResources())
+                : src).mutate();
+    }
+
+    @ColorInt
+    @VisibleForTesting
+    public static int resolveDarkShortcutPlateColor(Context context) {
+        if (PureBlackTheme.isEnabled(context)) {
+            return PURE_BLACK_SHORTCUT_PLATE_COLOR;
+        }
+        int popupPrimary = ColorTokens.PopupColorPrimary.resolveColor(context);
+        return ColorUtils.blendARGB(popupPrimary, Color.WHITE, 0.08f);
+    }
+
+    /**
+     * Replaces unthemed solid near-white ({@code #F0F0F0}–{@code #FFFFFF}) shortcut background
+     * plates (or transparent-background non-adaptive glyphs that LauncherIcons would wrap onto
+     * {@code Color.WHITE}) with a neutral dark tonal circle in Dark / Pure Black mode.
+     */
+    @Nullable
+    @VisibleForTesting
+    public static Drawable tryReplateNearWhiteShortcutForDark(
+            Context context, @Nullable Drawable raw) {
+        if (raw == null || !Utilities.isDarkTheme(context)) {
             return null;
         }
-        Drawable glyph = (mono.getConstantState() != null
-                ? mono.getConstantState().newDrawable(context.getResources())
-                : mono).mutate();
-        int[] themedColors = ThemedIconDrawable.getColors(context);
-        int bgColor = themedColors[0];
-        int fgColor = themedColors[1];
-        if (Color.alpha(bgColor) == 0) {
-            bgColor = ColorTokens.PopupColorSecondary.resolveColor(context);
+        int plateColor = resolveDarkShortcutPlateColor(context);
+        int textPrimary = ColorTokens.TextColorPrimary.resolveColor(context);
+        int outSize = Math.max(
+                96, Math.round(48f * context.getResources().getDisplayMetrics().density));
+
+        if (raw instanceof AdaptiveIconDrawable adaptive) {
+            if (!isNearWhiteAdaptivePlate(adaptive.getBackground())) {
+                return null;
+            }
+            Drawable fgSource = adaptive.getForeground();
+            if (fgSource == null) {
+                return null;
+            }
+            Drawable fg = cloneDrawable(context, fgSource);
+            if (shouldTintDarkAchromaticGlyph(fg, true)) {
+                fg.setTint(textPrimary);
+            }
+            int extra = Math.round(outSize * AdaptiveIconDrawable.getExtraInsetFraction());
+            return renderCircularShortcutIcon(
+                    context, plateColor, fg, -extra, -extra, outSize + extra, outSize + extra,
+                    outSize);
         }
-        GradientDrawable plate = new GradientDrawable();
-        plate.setShape(GradientDrawable.OVAL);
-        plate.setColor(bgColor);
-        glyph.setTint(fgColor);
-        LayerDrawable layered = new LayerDrawable(new Drawable[] { plate, glyph });
-        int inset = Math.round(-2f * context.getResources().getDisplayMetrics().density);
-        layered.setLayerInset(1, inset, inset, inset, inset);
-        return layered;
+
+        Bitmap sample = sampleDrawable(raw, 24, 0);
+        try {
+            if (hasTransparentCorners(sample)) {
+                Drawable fg = cloneDrawable(context, raw);
+                if (shouldTintDarkAchromaticGlyph(fg, false)) {
+                    fg.setTint(textPrimary);
+                }
+                int inset = Math.round(outSize * 0.20f);
+                return renderCircularShortcutIcon(
+                        context, plateColor, fg, inset, inset, outSize - inset, outSize - inset,
+                        outSize);
+            }
+            if (hasNearWhiteOuterRing(sample)) {
+                Bitmap full = sampleDrawable(raw, outSize, 0);
+                try {
+                    replateNearWhitePixelsInPlace(full, plateColor, textPrimary);
+                    return new BitmapDrawable(context.getResources(), clipBitmapToCircle(full));
+                } finally {
+                    full.recycle();
+                }
+            }
+        } finally {
+            sample.recycle();
+        }
+        return null;
+    }
+
+    private static Bitmap sampleDrawable(Drawable drawable, int size, int extraInset) {
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Rect saved = drawable.copyBounds();
+        try {
+            Canvas canvas = new Canvas(bmp);
+            drawable.setBounds(-extraInset, -extraInset, size + extraInset, size + extraInset);
+            drawable.draw(canvas);
+        } finally {
+            drawable.setBounds(saved);
+        }
+        return bmp;
+    }
+
+    private static boolean isNearWhiteAdaptivePlate(@Nullable Drawable bg) {
+        if (bg == null) {
+            return true;
+        }
+        Bitmap sample = sampleDrawable(bg, ICON_CONTRAST_SAMPLE_SIZE, 0);
+        try {
+            int opaque = 0;
+            int nearWhite = 0;
+            for (int y = 0; y < sample.getHeight(); y++) {
+                for (int x = 0; x < sample.getWidth(); x++) {
+                    int px = sample.getPixel(x, y);
+                    if (Color.alpha(px) < 180) {
+                        continue;
+                    }
+                    opaque++;
+                    int r = Color.red(px);
+                    int g = Color.green(px);
+                    int b = Color.blue(px);
+                    int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                    if (ColorUtils.calculateLuminance(px) >= 0.78 && chroma <= 32) {
+                        nearWhite++;
+                    }
+                }
+            }
+            return opaque == 0 || (nearWhite / (float) opaque) >= 0.85f;
+        } finally {
+            sample.recycle();
+        }
+    }
+
+    private static boolean shouldTintDarkAchromaticGlyph(Drawable fg, boolean adaptiveForeground) {
+        int size = 24;
+        int extra = adaptiveForeground
+                ? Math.round(size * AdaptiveIconDrawable.getExtraInsetFraction())
+                : 0;
+        Bitmap sample = sampleDrawable(fg, size, extra);
+        try {
+            int opaque = 0;
+            int colorful = 0;
+            double lumSum = 0.0;
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    int px = sample.getPixel(x, y);
+                    if (Color.alpha(px) < 128) {
+                        continue;
+                    }
+                    opaque++;
+                    int r = Color.red(px);
+                    int g = Color.green(px);
+                    int b = Color.blue(px);
+                    int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                    if (chroma > 24) {
+                        colorful++;
+                    }
+                    lumSum += ColorUtils.calculateLuminance(px);
+                }
+            }
+            if (opaque == 0 || (colorful / (float) opaque) > 0.05f) {
+                return false;
+            }
+            return (lumSum / opaque) < 0.65;
+        } finally {
+            sample.recycle();
+        }
+    }
+
+    private static boolean hasTransparentCorners(Bitmap sample) {
+        int w = sample.getWidth();
+        int h = sample.getHeight();
+        int transparentCorners = 0;
+        int[][] corners = { {0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1} };
+        for (int[] c : corners) {
+            if (Color.alpha(sample.getPixel(c[0], c[1])) < 64) {
+                transparentCorners++;
+            }
+        }
+        int opaque = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (Color.alpha(sample.getPixel(x, y)) >= 128) {
+                    opaque++;
+                }
+            }
+        }
+        return transparentCorners >= 3 && opaque > 0 && (opaque / (float) (w * h)) < 0.68f;
+    }
+
+    private static boolean hasNearWhiteOuterRing(Bitmap sample) {
+        int w = sample.getWidth();
+        int h = sample.getHeight();
+        float cx = (w - 1) / 2f;
+        float cy = (h - 1) / 2f;
+        float radius = Math.min(w, h) / 2f;
+        int ringOpaque = 0;
+        int ringWhite = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float distRatio = (float) Math.hypot(x - cx, y - cy) / radius;
+                if (distRatio < 0.58f || distRatio > 0.88f) {
+                    continue;
+                }
+                int px = sample.getPixel(x, y);
+                if (Color.alpha(px) < 180) {
+                    continue;
+                }
+                ringOpaque++;
+                int r = Color.red(px);
+                int g = Color.green(px);
+                int b = Color.blue(px);
+                int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                if (ColorUtils.calculateLuminance(px) >= 0.78 && chroma <= 32) {
+                    ringWhite++;
+                }
+            }
+        }
+        return ringOpaque >= 8 && (ringWhite / (float) ringOpaque) >= 0.85f;
+    }
+
+    private static void replateNearWhitePixelsInPlace(
+            Bitmap bmp, @ColorInt int plateColor, @ColorInt int textPrimary) {
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        int colorful = 0;
+        int nonWhiteOpaque = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int px = bmp.getPixel(x, y);
+                if (Color.alpha(px) < 128) continue;
+                int r = Color.red(px);
+                int g = Color.green(px);
+                int b = Color.blue(px);
+                int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                if (ColorUtils.calculateLuminance(px) < 0.78 || chroma > 32) {
+                    nonWhiteOpaque++;
+                    if (chroma > 24) colorful++;
+                }
+            }
+        }
+        boolean liftAchromaticGlyph = nonWhiteOpaque > 0
+                && (colorful / (float) nonWhiteOpaque) <= 0.05f;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int px = bmp.getPixel(x, y);
+                int a = Color.alpha(px);
+                if (a == 0) continue;
+                int r = Color.red(px);
+                int g = Color.green(px);
+                int b = Color.blue(px);
+                int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+                double lum = ColorUtils.calculateLuminance(px);
+                if (chroma <= 32 && lum >= 0.72) {
+                    float t = (float) Math.min(1.0, Math.max(0.0, (lum - 0.72) / 0.16));
+                    int blended = ColorUtils.blendARGB(
+                            liftAchromaticGlyph ? textPrimary : px, plateColor, t);
+                    bmp.setPixel(x, y, ColorUtils.setAlphaComponent(blended, a));
+                } else if (liftAchromaticGlyph && chroma <= 24) {
+                    bmp.setPixel(x, y, ColorUtils.setAlphaComponent(textPrimary, a));
+                }
+            }
+        }
+    }
+
+    private static Drawable renderCircularShortcutIcon(
+            Context context, @ColorInt int plateColor, Drawable fg,
+            int left, int top, int right, int bottom, int size) {
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Paint platePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        platePaint.setColor(plateColor);
+        float r = size / 2f;
+        canvas.drawCircle(r, r, r, platePaint);
+
+        int save = canvas.save();
+        Path clip = new Path();
+        clip.addOval(new RectF(0f, 0f, size, size), Path.Direction.CW);
+        canvas.clipPath(clip);
+        Rect savedBounds = fg.copyBounds();
+        try {
+            fg.setBounds(left, top, right, bottom);
+            fg.draw(canvas);
+        } finally {
+            fg.setBounds(savedBounds);
+            canvas.restoreToCount(save);
+        }
+        return new BitmapDrawable(context.getResources(), out);
+    }
+
+    private static Bitmap clipBitmapToCircle(Bitmap src) {
+        int size = src.getWidth();
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        shaderPaint.setShader(
+                new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        float r = size / 2f;
+        canvas.drawCircle(r, r, r, shaderPaint);
+        return out;
     }
 
     private static final int ICON_CONTRAST_SAMPLE_SIZE = 16;

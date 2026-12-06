@@ -21,11 +21,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import app.lawnchair.AccentColorExtractor
 import app.lawnchair.LawnchairApp
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.preferences2.firstCached
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.ColorStyle
 import app.lawnchair.theme.color.Expressive
@@ -84,10 +87,10 @@ class ThemeProviderSystemPaletteTest {
     }
 
     @Test(timeout = 30_000)
-    fun systemAccent_onAndroid12Plus_usesSystemColorSchemeWithDefaultExpressiveStyle() {
-        // Expressive 5.2 defaults color_style to "expressive" while accent_color defaults to SystemAccent.
+    fun systemAccent_onAndroid12Plus_usesSystemColorSchemeWithDefaultTonalSpotStyle() {
+        // Expressive 5.2.8+ defaults accent_color to SystemAccent and color_style to TonalSpot.
         assertThat(prefs2.accentColor.defaultValue).isEqualTo(ColorOption.SystemAccent)
-        assertThat(prefs2.colorStyle.defaultValue).isEqualTo(Expressive)
+        assertThat(prefs2.colorStyle.defaultValue).isEqualTo(TonalSpot)
 
         val provider = createThemeProvider()
         val resolved = provider.colorScheme
@@ -182,11 +185,44 @@ class ThemeProviderSystemPaletteTest {
         assertThat(provider.colorScheme).isInstanceOf(SystemColorScheme::class.java)
         assertThat(provider.isUsingSystemAccent).isTrue()
 
-        // TonalSpot remains intact for explicit selection as well.
+        // TonalSpot remains intact for explicit CustomColor selection.
         writeColorPreferences(accent = ColorOption.CustomColor(customSeed), style = TonalSpot)
         assertThat(provider.colorScheme).isInstanceOf(MonetColorSchemeCompat::class.java)
         assertThat((provider.colorScheme as MonetColorSchemeCompat).style).isEqualTo(Style.TONAL_SPOT)
         assertThat(provider.isUsingSystemAccent).isFalse()
+
+        // WallpaperPrimary + TonalSpot on Android 12+ maps to SystemColorScheme and never overrides widgets.
+        writeColorPreferences(accent = ColorOption.WallpaperPrimary, style = TonalSpot)
+        assertThat(provider.colorScheme).isInstanceOf(SystemColorScheme::class.java)
+        assertThat(provider.isUsingSystemAccent).isTrue()
+    }
+
+    @Test(timeout = 30_000)
+    fun dirtyUpgradeMigration_migratesWallpaperPrimaryAndExpressiveToSystemMonet() {
+        runBlocking {
+            prefs2.preferencesDataStore.edit {
+                it.remove(booleanPreferencesKey("monet_system_sync_v528"))
+                it[stringPreferencesKey("accent_color")] = "wallpaper_primary"
+                it[stringPreferencesKey("color_style")] = "expressive"
+                it[stringPreferencesKey("stroke_color")] = "wallpaper_primary"
+            }
+        }
+        prefs2.refreshCachedPreferences()
+        prefs2.migrateLegacyMonetPreferencesIfNeeded()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(prefs2.accentColor.firstCached(prefs2)).isEqualTo(ColorOption.SystemAccent)
+        assertThat(prefs2.colorStyle.firstCached(prefs2)).isEqualTo(TonalSpot)
+        assertThat(prefs2.strokeColorStyle.firstCached(prefs2)).isEqualTo(ColorOption.SystemAccent)
+
+        val provider = createThemeProvider()
+        assertThat(provider.isUsingSystemAccent).isTrue()
+        assertThat(provider.colorScheme).isInstanceOf(SystemColorScheme::class.java)
+
+        val extractor = object : AccentColorExtractor(context) {
+            fun probeOverride() = generateColorsOverride(provider.colorScheme)
+        }
+        assertThat(extractor.probeOverride()).isNull()
     }
 
     private fun createThemeProvider(): ThemeProvider {
