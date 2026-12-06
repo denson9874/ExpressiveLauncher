@@ -226,8 +226,7 @@ class LawnchairShortcut {
         }
 
         @JvmStatic
-        fun isSandboxAppLockAvailable(context: Context): Boolean =
-            context.packageManager.resolveActivity(createSandboxAppLockIntent(), 0) != null
+        fun isSandboxAppLockAvailable(context: Context): Boolean = context.packageManager.resolveActivity(createSandboxAppLockIntent(), 0) != null
 
         val APP_LOCK = SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo: ItemInfo, originalView: View ->
             if (itemInfo.itemType != ITEM_TYPE_APPLICATION) return@Factory null

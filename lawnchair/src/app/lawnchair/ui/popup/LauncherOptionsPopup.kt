@@ -33,12 +33,10 @@ object LauncherOptionsPopup {
     )
 
     @JvmStatic
-    fun createExpressiveStudioIntent(): Intent =
-        Intent(EXPRESSIVE_STUDIO_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    fun createExpressiveStudioIntent(): Intent = Intent(EXPRESSIVE_STUDIO_ACTION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     @JvmStatic
-    fun isExpressiveStudioAvailable(context: Context): Boolean =
-        context.packageManager.resolveActivity(createExpressiveStudioIntent(), 0) != null
+    fun isExpressiveStudioAvailable(context: Context): Boolean = context.packageManager.resolveActivity(createExpressiveStudioIntent(), 0) != null
 
     fun restoreMissingPopupOptions(
         launcher: Launcher,
