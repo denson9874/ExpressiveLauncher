@@ -150,4 +150,44 @@ object BackdropGlass {
         view.setBackdropRenderEffect(null)
         view.clipToOutline = false
     }
+
+    /** RelativeLayout margins and height for the All Apps frosted header band. */
+    data class HeaderGlassMargins(
+        @JvmField val topMargin: Int,
+        @JvmField val leftMargin: Int,
+        @JvmField val rightMargin: Int,
+        @JvmField val height: Int,
+    )
+
+    /**
+     * Computes `mHeaderGlass` margins relative to the parent's padded content box so parent
+     * padding (`allAppsPadding.top`, `allAppsLeftRightMargin`) is never applied twice on foldables.
+     */
+    @JvmStatic
+    fun computeHeaderMargins(
+        onSheet: Boolean,
+        containerWidth: Int,
+        paddingLeft: Int,
+        paddingTop: Int,
+        paddingRight: Int,
+        sheetLeft: Int,
+        sheetTop: Int,
+        sheetRight: Int,
+        headerProtectionBottom: Int,
+    ): HeaderGlassMargins {
+        if (onSheet) {
+            return HeaderGlassMargins(
+                topMargin = maxOf(0, sheetTop - paddingTop),
+                leftMargin = maxOf(0, sheetLeft - paddingLeft),
+                rightMargin = maxOf(0, (containerWidth - paddingRight) - sheetRight),
+                height = maxOf(0, headerProtectionBottom - sheetTop),
+            )
+        }
+        return HeaderGlassMargins(
+            topMargin = -paddingTop,
+            leftMargin = -paddingLeft,
+            rightMargin = -paddingRight,
+            height = maxOf(0, headerProtectionBottom),
+        )
+    }
 }
