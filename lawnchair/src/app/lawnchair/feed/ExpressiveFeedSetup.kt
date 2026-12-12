@@ -40,6 +40,7 @@ object ExpressiveFeedSetup {
         HELPER_DISABLED,
         HELPER_INCOMPATIBLE,
         HELPER_UNAVAILABLE,
+        DIRECT_READY,
         READY,
         BUNDLE_INVALID,
     }
@@ -160,7 +161,13 @@ object ExpressiveFeedSetup {
         if (google == null) return Status(Kind.GOOGLE_MISSING, metadata.versionName)
         if (!pm.isAppEnabled(google)) return Status(Kind.GOOGLE_DISABLED, metadata.versionName)
         val helper = pm.packageOrNull(HELPER_PACKAGE)
-            ?: return Status(Kind.HELPER_MISSING, metadata.versionName)
+        if (helper == null) {
+            return if (isDirectOverlayReady(context, pm)) {
+                Status(Kind.DIRECT_READY, metadata.versionName)
+            } else {
+                Status(Kind.HELPER_MISSING, metadata.versionName)
+            }
+        }
         // The companion accepts only the launcher that shares its signer. Any other pairing would
         // look ready while the companion silently refuses every connection.
         val signed = pm.checkSignatures(context.packageName, HELPER_PACKAGE) == PackageManager.SIGNATURE_MATCH
@@ -177,6 +184,15 @@ object ExpressiveFeedSetup {
             versionCode = PackageInfoCompat.getLongVersionCode(helper),
         )
         return Status(evaluateFeedHelper(metadata.versionCode, snapshot), metadata.versionName, helper.versionName)
+    }
+
+    private fun isDirectOverlayReady(context: Context, pm: PackageManager): Boolean {
+        if (!allowsDirectGoogleOverlay(context.applicationInfo.flags)) return false
+        val resolved = pm.resolveService(
+            FeedBridge.createOverlayIntent(context, GOOGLE_PACKAGE),
+            PackageManager.GET_META_DATA,
+        )?.serviceInfo
+        return resolved != null && resolved.packageName == GOOGLE_PACKAGE && resolved.enabled
     }
 
     private fun PackageManager.packageOrNull(packageName: String): PackageInfo? = try {
@@ -233,6 +249,8 @@ internal data class FeedInstalledState(
     val serviceAvailable: Boolean,
     val versionCode: Long,
 )
+
+internal fun allowsDirectGoogleOverlay(applicationFlags: Int): Boolean = applicationFlags and (ApplicationInfo.FLAG_DEBUGGABLE or ApplicationInfo.FLAG_SYSTEM) != 0
 
 internal fun evaluateFeedHelper(bundledVersion: Long, installed: FeedInstalledState?): ExpressiveFeedSetup.Kind {
     return when {

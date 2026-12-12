@@ -666,30 +666,59 @@ def verifyExpressiveDirectSigning = tasks.register("verifyExpressiveDirectSignin
     }
 }
 
-def expressiveV3RotationEnabled = providers.gradleProperty("expressiveV3Rotation").orElse("false").get().toBoolean()
-def signExpressiveV3RotatedApks = tasks.register("signExpressiveV3RotatedApks") {
-    group = "signing"
-    description = "Signs assembled Expressive release/QA APKs with the v3 key-rotation lineage."
-    onlyIf {
-        expressiveV3RotationEnabled || gradle.startParameter.taskNames.any { it.endsWith("signExpressiveV3RotatedApks") }
-    }
-    doLast {
-        def script = file("scripts/sign-expressive-v3-rotated.sh")
+@org.gradle.work.DisableCachingByDefault(because = "Mutates assembled release/QA APKs in place with v3 rotation signatures.")
+abstract class SignExpressiveV3RotatedApksTask extends DefaultTask {
+    @org.gradle.api.tasks.InputFile
+    @org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract org.gradle.api.file.RegularFileProperty getSigningScript()
+
+    @org.gradle.api.tasks.Internal
+    abstract org.gradle.api.file.DirectoryProperty getApkOutputRoot()
+
+    @javax.inject.Inject
+    abstract org.gradle.process.ExecOperations getExecOperations()
+
+    @org.gradle.api.tasks.TaskAction
+    void signApks() {
+        def script = signingScript.get().asFile
         if (!script.isFile()) {
             throw new GradleException("Missing v3 rotation signing script: ${script}")
         }
-        def apkFiles = fileTree(layout.buildDirectory.dir("outputs/apk")) {
-            include "**/lawnWithQuickstepExpressive*/**/*.apk"
-            exclude "**/*-unsigned.apk"
-        }.files.sort { it.name }
+        def rootDir = apkOutputRoot.get().asFile
+        def apkFiles = []
+        if (rootDir.isDirectory()) {
+            rootDir.eachFileRecurse(groovy.io.FileType.FILES) { candidate ->
+                def rel = rootDir.toPath().relativize(candidate.toPath()).toString().replace('\\', '/')
+                if (rel.endsWith(".apk")
+                        && !rel.endsWith("-unsigned.apk")
+                        && rel.contains("lawnWithQuickstepExpressive")
+                        && !rel.contains("/debug/")
+                        && !rel.contains("Debug/")) {
+                    apkFiles.add(candidate)
+                }
+            }
+        }
+        apkFiles.sort { it.name }
         if (apkFiles.isEmpty()) {
-            throw new GradleException("No assembled Expressive APKs found under build/outputs/apk")
+            throw new GradleException("No assembled Expressive APKs found under ${rootDir}")
         }
         apkFiles.each { apkFile ->
-            exec {
+            execOperations.exec {
                 commandLine("bash", script.absolutePath, apkFile.absolutePath)
             }
         }
+    }
+}
+
+def expressiveV3RotationEnabled = providers.gradleProperty("expressiveV3Rotation").orElse("false").get().toBoolean()
+def signExpressiveV3ExplicitlyRequested = gradle.startParameter.taskNames.any { it.endsWith("signExpressiveV3RotatedApks") }
+def signExpressiveV3RotatedApks = tasks.register("signExpressiveV3RotatedApks", SignExpressiveV3RotatedApksTask) {
+    group = "signing"
+    description = "Signs assembled Expressive release/QA APKs with the v3 key-rotation lineage."
+    signingScript.set(layout.projectDirectory.file("scripts/sign-expressive-v3-rotated.sh"))
+    apkOutputRoot.set(layout.buildDirectory.dir("outputs/apk"))
+    onlyIf {
+        expressiveV3RotationEnabled || signExpressiveV3ExplicitlyRequested
     }
 }
 
@@ -783,6 +812,12 @@ tasks.configureEach { task ->
     ]) {
         task.dependsOn verifyExpressiveDirectSigning
         task.dependsOn verifyStoragePermissionManifests
+    }
+    if (expressiveV3RotationEnabled && task.name in [
+            "assembleLawnWithQuickstepExpressiveQa",
+            "assembleLawnWithQuickstepExpressiveRelease",
+    ]) {
+        task.finalizedBy signExpressiveV3RotatedApks
     }
 }
 

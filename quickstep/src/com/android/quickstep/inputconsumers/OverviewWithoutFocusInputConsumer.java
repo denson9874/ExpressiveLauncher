@@ -25,6 +25,7 @@ import android.graphics.PointF;
 import android.view.MotionEvent;
 
 import com.android.launcher3.logger.LauncherAtom;
+import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.views.ActivityContext;
@@ -88,10 +89,13 @@ public class OverviewWithoutFocusInputConsumer implements InputConsumer,
     public void onSwipeUp(boolean wasFling, PointF finalVelocity) {
         startHomeIntentSafely(mContext, mGestureState.getHomeIntent(), null, TAG);
         ActivityContext activity = ActivityContext.lookupContext(mContext);
+        StatsLogManager statsLogManager = activity != null
+                ? activity.getStatsLogManager()
+                : StatsLogManager.newInstance(mContext);
         int state = (mGestureState != null && mGestureState.getEndTarget() != null)
                 ? mGestureState.getEndTarget().containerType
                 : LAUNCHER_STATE_HOME;
-        activity.getStatsLogManager().logger()
+        statsLogManager.logger()
                 .withSrcState(LAUNCHER_STATE_BACKGROUND)
                 .withDstState(state)
                 .withContainerInfo(LauncherAtom.ContainerInfo.newBuilder()
