@@ -40,6 +40,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -73,17 +74,34 @@ public class ActivityManagerWrapper {
         return sInstance;
     }
 
+    @FunctionalInterface
+    interface CurrentUserIdSupplier {
+        @Nullable
+        Integer get() throws RemoteException;
+    }
+
+    static int resolveCurrentUserId(CurrentUserIdSupplier supplier, int fallbackUserId) {
+        try {
+            Integer userId = supplier.get();
+            return userId != null ? userId : 0;
+        } catch (SecurityException e) {
+            Log.w(TAG, "Falling back to myUserId(); caller lacks signature QUERY_USERS", e);
+            return fallbackUserId;
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
     /**
      * @return the current user's id.
      */
     public int getCurrentUserId() {
-        UserInfo ui;
-        try {
-            ui = ActivityManager.getService().getCurrentUser();
-            return ui != null ? ui.id : 0;
-        } catch (RemoteException e) {
-            throw e.rethrowFromSystemServer();
-        }
+        return resolveCurrentUserId(
+                () -> {
+                    UserInfo ui = ActivityManager.getService().getCurrentUser();
+                    return ui != null ? ui.id : null;
+                },
+                UserHandle.myUserId());
     }
 
     /**

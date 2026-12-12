@@ -1,5 +1,6 @@
 package app.lawnchair.feed
 
+import android.content.pm.ApplicationInfo
 import app.lawnchair.feed.ExpressiveFeedSetup.Kind
 import app.lawnchair.feed.ExpressiveFeedSetup.SetupException
 import com.google.common.truth.Truth.assertThat
@@ -163,6 +164,15 @@ class ExpressiveFeedSetupTest {
         assertThat(shouldInstallAfterReplacement(replaceRequested = true, kind = Kind.HELPER_MISSING)).isTrue()
         assertThat(shouldInstallAfterReplacement(replaceRequested = true, kind = Kind.HELPER_INCOMPATIBLE)).isFalse()
         assertThat(shouldInstallAfterReplacement(replaceRequested = false, kind = Kind.HELPER_MISSING)).isFalse()
+    }
+
+    @Test
+    fun directGoogleOverlay_allowedForPrivilegedSystemAndDebuggableBuildsOnly() {
+        assertThat(allowsDirectGoogleOverlay(0)).isFalse()
+        assertThat(allowsDirectGoogleOverlay(ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS)).isFalse()
+        assertThat(allowsDirectGoogleOverlay(ApplicationInfo.FLAG_SYSTEM)).isTrue()
+        assertThat(allowsDirectGoogleOverlay(ApplicationInfo.FLAG_DEBUGGABLE)).isTrue()
+        assertThat(allowsDirectGoogleOverlay(ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)).isTrue()
     }
 
     private fun outputFile(): File = File(temporary.newFolder(), "helper.apk")

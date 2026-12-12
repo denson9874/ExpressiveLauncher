@@ -3,15 +3,21 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
 
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -32,6 +38,17 @@ abstract class GenerateExpressiveFeedAssets extends DefaultTask {
 
     @Input
     abstract Property<String> getExpectedVersionName()
+
+    @Input
+    abstract Property<Boolean> getV3RotationEnabled()
+
+    @Optional
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getV3RotationScript()
+
+    @Inject
+    abstract ExecOperations getExecOperations()
 
     @Internal
     abstract Property<Object> getBuiltArtifactsLoader()
@@ -62,7 +79,17 @@ abstract class GenerateExpressiveFeedAssets extends DefaultTask {
         def destination = outputDirectory.get().asFile.toPath().resolve("expressive-feed")
         Files.createDirectories(destination)
         def embeddedApk = destination.resolve("ExpressiveFeed.apk")
-        Files.copy(apk.toPath(), embeddedApk, StandardCopyOption.REPLACE_EXISTING)
+        if (v3RotationEnabled.get()) {
+            def scriptFile = v3RotationScript.orNull?.asFile
+            if (scriptFile == null || !scriptFile.isFile()) {
+                throw new GradleException("Missing v3 rotation signing script for embedded Expressive Feed APK")
+            }
+            execOperations.exec {
+                commandLine("bash", scriptFile.absolutePath, apk.absolutePath, "--out", embeddedApk.toFile().absolutePath)
+            }
+        } else {
+            Files.copy(apk.toPath(), embeddedApk, StandardCopyOption.REPLACE_EXISTING)
+        }
         def digest = MessageDigest.getInstance("SHA-256")
         Files.newInputStream(embeddedApk).withCloseable { stream ->
             byte[] buffer = new byte[65536]
@@ -106,6 +133,11 @@ def embedFeedHelper = !providers.gradleProperty("targetPlayStore")
         .get()
         .toBoolean()
 
+def expressiveFeedV3Rotation = providers.gradleProperty("expressiveV3Rotation")
+        .orElse("false")
+        .map { it.toBoolean() }
+def expressiveFeedV3Script = layout.projectDirectory.file("scripts/sign-expressive-v3-rotated.sh")
+
 androidComponents {
     onVariants(selector().withFlavor("channel", "expressive")) { variant ->
         if (!embedFeedHelper) return
@@ -117,6 +149,10 @@ androidComponents {
             expectedHelperVariant.set(helperVariant)
             expectedVersionCode.set(variant.outputs.first().versionCode)
             expectedVersionName.set(variant.outputs.first().versionName)
+            v3RotationEnabled.set(helperVariant == "release" ? expressiveFeedV3Rotation : providers.provider { false })
+            if (helperVariant == "release") {
+                v3RotationScript.set(expressiveFeedV3Script)
+            }
             builtArtifactsLoader.set(variant.artifacts.getBuiltArtifactsLoader())
         }
         variant.sources.assets.addGeneratedSourceDirectory(generated) { task -> task.outputDirectory }

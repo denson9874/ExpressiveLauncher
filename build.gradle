@@ -680,6 +680,8 @@ def signExpressiveV3RotatedApks = tasks.register("signExpressiveV3RotatedApks") 
         }
         def apkFiles = fileTree(layout.buildDirectory.dir("outputs/apk")) {
             include "**/lawnWithQuickstepExpressive*/**/*.apk"
+            exclude "**/debug/**/*.apk"
+            exclude "**/*Debug*/**/*.apk"
             exclude "**/*-unsigned.apk"
         }.files.sort { it.name }
         if (apkFiles.isEmpty()) {
@@ -783,6 +785,12 @@ tasks.configureEach { task ->
     ]) {
         task.dependsOn verifyExpressiveDirectSigning
         task.dependsOn verifyStoragePermissionManifests
+    }
+    if (expressiveV3RotationEnabled && task.name in [
+            "assembleLawnWithQuickstepExpressiveQa",
+            "assembleLawnWithQuickstepExpressiveRelease",
+    ]) {
+        task.finalizedBy signExpressiveV3RotatedApks
     }
 }
 

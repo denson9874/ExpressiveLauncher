@@ -191,11 +191,24 @@ fun ExpressiveFeedPreferences() {
         }
     }
     PreferenceGroup(heading = stringResource(R.string.expressive_feed_title)) {
-        if (kind == Kind.READY || kind == Kind.UPDATE_AVAILABLE || (effectiveProvider != null && effectiveProvider != FeedBridge.GOOGLE_APP_PACKAGE)) {
+        if (
+            kind == Kind.READY ||
+            kind == Kind.DIRECT_READY ||
+            kind == Kind.UPDATE_AVAILABLE ||
+            (effectiveProvider != null && effectiveProvider != FeedBridge.GOOGLE_APP_PACKAGE)
+        ) {
             SwitchPreference(
-                checked = enabled.state.value && (effectiveProvider == FeedBridge.FIRST_PARTY_FEED_PACKAGE || effectiveProvider == provider.state.value),
+                checked = enabled.state.value && (
+                    effectiveProvider == FeedBridge.FIRST_PARTY_FEED_PACKAGE ||
+                        (kind == Kind.DIRECT_READY && effectiveProvider == FeedBridge.GOOGLE_APP_PACKAGE) ||
+                        effectiveProvider == provider.state.value
+                    ),
                 onCheckedChange = {
-                    if (it && effectiveProvider == FeedBridge.FIRST_PARTY_FEED_PACKAGE) provider.onChange(FeedBridge.FIRST_PARTY_FEED_PACKAGE)
+                    if (it && effectiveProvider == FeedBridge.FIRST_PARTY_FEED_PACKAGE) {
+                        provider.onChange(FeedBridge.FIRST_PARTY_FEED_PACKAGE)
+                    } else if (it && kind == Kind.DIRECT_READY && provider.state.value.isNotEmpty()) {
+                        provider.onChange("")
+                    }
                     enabled.onChange(it)
                 },
                 label = stringResource(R.string.expressive_feed_show),
@@ -272,7 +285,7 @@ fun ExpressiveFeedPreferences() {
                 FeedSetupAction(R.string.expressive_feed_retry, R.string.expressive_feed_setup_unavailable) { refresh++ }
             }
 
-            Kind.READY -> Unit
+            Kind.READY, Kind.DIRECT_READY -> Unit
         }
         message?.let {
             PreferenceTemplate(title = { Text(stringResource(it)) })
