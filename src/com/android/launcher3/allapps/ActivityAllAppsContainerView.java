@@ -1262,9 +1262,22 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (updateBottomSheetBackgroundColor()) {
             needsInvalidate = true;
         }
+        updateHeaderGlass();
 
         if (needsInvalidate) {
             invalidate();
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (mHeaderGlass != null && mHeaderGlassEnabled && changed) {
+            mHeaderGlass.post(() -> {
+                if (mHeaderGlass != null && mHeaderGlassEnabled) {
+                    updateHeaderGlassBounds(mHeaderGlass.getAlpha());
+                }
+            });
         }
     }
 
@@ -1819,18 +1832,24 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             return;
         }
         boolean onSheet = mActivityContext.getDeviceProfile().shouldShowAllAppsOnSheet();
-        int top = onSheet ? mBottomSheetBackground.getTop() : 0;
-        int left = onSheet ? mBottomSheetBackground.getLeft() : 0;
-        int right = onSheet ? getWidth() - mBottomSheetBackground.getRight() : 0;
-        int height = Math.max(0, (int) getHeaderProtectionHeight() - top);
+        BackdropGlass.HeaderGlassMargins bounds = BackdropGlass.computeHeaderMargins(
+                onSheet,
+                getWidth(),
+                getPaddingLeft(),
+                getPaddingTop(),
+                getPaddingRight(),
+                mBottomSheetBackground.getLeft(),
+                mBottomSheetBackground.getTop(),
+                mBottomSheetBackground.getRight(),
+                (int) getHeaderProtectionHeight());
         LayoutParams lp = (LayoutParams) mHeaderGlass.getLayoutParams();
         // Only relayout when the header itself changes, not on every scrolled pixel.
-        if (lp.height != height || lp.topMargin != top || lp.leftMargin != left
-                || lp.rightMargin != right) {
-            lp.height = height;
-            lp.topMargin = top;
-            lp.leftMargin = left;
-            lp.rightMargin = right;
+        if (lp.height != bounds.height || lp.topMargin != bounds.topMargin
+                || lp.leftMargin != bounds.leftMargin || lp.rightMargin != bounds.rightMargin) {
+            lp.height = bounds.height;
+            lp.topMargin = bounds.topMargin;
+            lp.leftMargin = bounds.leftMargin;
+            lp.rightMargin = bounds.rightMargin;
             mHeaderGlass.setLayoutParams(lp);
         }
         mHeaderGlass.setAlpha(alpha);
