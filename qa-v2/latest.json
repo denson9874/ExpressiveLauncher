@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 91,
-  "versionName": "5.2.8",
-  "sha256": "4f4fcabfa963b6fb080e8f45c2d9f66df6ff2b49823cbec9d6e457abcc0db0e7",
-  "sizeBytes": 24652160,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.8-91/ExpressiveLauncherL3.5.2.8.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.2.8 (Build 91): Automatic System Monet palette sync across clean and upgraded installs, full-width 5-6 icon app shortcut popups, and dark tonal shortcut plates (#26262B) in Dark and Pure Black modes."
+  "versionCode": 92,
+  "versionName": "5.2.9",
+  "sha256": "b02affc39fd5d277a0ef7197134d72d1399c710e3989d266136f59189219fbd8",
+  "sizeBytes": 24660445,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.2.9-92/ExpressiveLauncherL3.5.2.9.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.2.9 (Build 92): Live gesture hint toggle (navigation_bar_hint), Official ExpressiveOS Vanilla Pro entitlement, privileged Discover direct mode + v3 helper signing, and All Apps frosted header glass bounds fix."
 }
