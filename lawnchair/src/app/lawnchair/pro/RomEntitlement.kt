@@ -12,9 +12,12 @@ import java.security.MessageDigest
  */
 object RomEntitlement {
 
-    /** SHA-256 of ExpressiveOS release platform certificates (vendor/evolution-priv/keys/platform.x509.pem). */
+    /** SHA-256 of Official ExpressiveOS release platform certificates (platform.x509.pem). */
     val EXPRESSIVE_OS_PLATFORM_CERTS = setOf(
+        // Official ExpressiveOS GApps release platform certificate
         "be94c373419142830cb0956d1293081ba99696423dbe0b7c97bda4f698e51f48",
+        // Official ExpressiveOS Vanilla release platform certificate
+        "84d622fef72776f97aa2f6cae33698d186e94caaf75b2ab21d5aebff60029ea3",
     )
 
     /** Platform certificate digests to report instead of the real ones; unit tests only. */

@@ -1,0 +1,4 @@
+Expressive Launcher 5.2.9
+• Gesture Hint Toggle: live support for Settings.System navigation_bar_hint to hide or show the bottom gesture pill without restarting
+• ExpressiveOS Vanilla Pro Entitlement: recognize Official ExpressiveOS Vanilla platform signing key alongside GApps builds
+• All Apps & Discover Polish: frosted header glass bounds fix, privileged Discover direct mode, v3 helper signing, and Recents pin fallback

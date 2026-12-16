@@ -44,7 +44,11 @@ class RomEntitlementTest {
     }
 
     private fun onExpressiveOs() {
-        RomEntitlement.platformCertDigestsForTests = RomEntitlement.EXPRESSIVE_OS_PLATFORM_CERTS
+        RomEntitlement.platformCertDigestsForTests = setOf(EXPRESSIVE_OS_GAPPS_PLATFORM_CERT)
+    }
+
+    private fun onExpressiveOsVanilla() {
+        RomEntitlement.platformCertDigestsForTests = setOf(EXPRESSIVE_OS_VANILLA_PLATFORM_CERT)
     }
 
     private fun onOtherRom() {
@@ -57,6 +61,15 @@ class RomEntitlementTest {
     fun expressiveOsPlatformCert_isIncluded() {
         onExpressiveOs()
         assertThat(RomEntitlement.isIncluded(context)).isTrue()
+    }
+
+    @Test
+    fun expressiveOsVanillaPlatformCert_isIncluded_andUnlocksPro() {
+        onExpressiveOsVanilla()
+        assertThat(RomEntitlement.isIncluded(context)).isTrue()
+        assertThat(manager().isIncludedWithRom).isTrue()
+        assertThat(manager().isPro.value).isTrue()
+        assertThat(manager().licenseDetails.value).isNull()
     }
 
     @Test
@@ -164,6 +177,11 @@ class RomEntitlementTest {
     private companion object {
         const val T0 = 1_791_000_000L
         const val DAY = 86_400L
+
+        const val EXPRESSIVE_OS_GAPPS_PLATFORM_CERT =
+            "be94c373419142830cb0956d1293081ba99696423dbe0b7c97bda4f698e51f48"
+        const val EXPRESSIVE_OS_VANILLA_PLATFORM_CERT =
+            "84d622fef72776f97aa2f6cae33698d186e94caaf75b2ab21d5aebff60029ea3"
 
         /** AOSP's public test platform key (build/make/target/product/security/platform.x509.pem). */
         const val AOSP_TEST_PLATFORM_CERT = "c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8"
