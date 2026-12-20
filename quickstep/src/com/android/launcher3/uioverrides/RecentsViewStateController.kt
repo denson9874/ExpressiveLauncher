@@ -93,6 +93,12 @@ class RecentsViewStateController(private val launcher: QuickstepLauncher) :
 
         if (state.isRecentsViewVisible) {
             recentsView.updateEmptyMessage()
+            recentsView.setDisallowScrollToClearAll(
+                !state.areElementsVisible(launcher, LauncherState.CLEAR_ALL_BUTTON)
+            )
+            recentsView.setDisallowScrollToAddDesk(
+                !state.areElementsVisible(launcher, LauncherState.ADD_DESK_BUTTON)
+            )
         } else {
             recentsView.resetTaskVisuals()
         }

@@ -19,6 +19,7 @@ import static com.android.app.animation.Interpolators.DECELERATE_2;
 import static com.android.launcher3.Flags.enableDesktopExplodedView;
 import static com.android.launcher3.Flags.enableScalingRevealHomeAnimation;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_OVERVIEW;
+import static com.android.launcher3.util.OverviewReleaseFlags.enableGridOnlyOverview;
 
 import android.content.Context;
 import android.graphics.Color;
@@ -115,23 +116,44 @@ public class OverviewState extends LauncherState {
 
     @Override
     public int getVisibleElements(Launcher launcher) {
-        if (PreferenceManager.getInstance(launcher).getRecentsActionClearAll().get()) {
+        DeviceProfile dp = launcher.getDeviceProfile();
+        RecentsView<?, ?> recentsView = launcher.getOverviewPanel();
+        boolean recentsActionClearAll =
+                PreferenceManager.getInstance(launcher).getRecentsActionClearAll().get();
+        boolean actionsHiddenInMenu =
+                enableGridOnlyOverview() && dp.getDeviceProperties().isTablet();
+        boolean actionsHiddenByRotation = recentsView != null
+                && recentsView.getPagedViewOrientedState().shouldHideActionButtons();
+        boolean isPhone = dp.getDeviceProperties().isPhone();
+        boolean isLandscape = dp.getDeviceProperties().isLandscape();
+        boolean showTabletFloatingSearch = !dp.isTaskbarPresent || isTaskbarStashed(launcher);
+        return computeVisibleElements(
+                recentsActionClearAll,
+                actionsHiddenInMenu,
+                actionsHiddenByRotation,
+                isPhone,
+                isLandscape,
+                showTabletFloatingSearch,
+                launcher.isSplitSelectionActive());
+    }
+
+    static int computeVisibleElements(
+            boolean recentsActionClearAll,
+            boolean actionsHiddenInMenu,
+            boolean actionsHiddenByRotation,
+            boolean isPhone,
+            boolean isLandscape,
+            boolean showTabletFloatingSearch,
+            boolean isSplitSelectionActive) {
+        if (recentsActionClearAll && !actionsHiddenInMenu && !actionsHiddenByRotation) {
             return OVERVIEW_ACTIONS;
         }
         int elements = CLEAR_ALL_BUTTON | OVERVIEW_ACTIONS | ADD_DESK_BUTTON;
-        DeviceProfile dp = launcher.getDeviceProfile();
-        boolean showFloatingSearch;
-        if (dp.getDeviceProperties().isPhone()) {
-            // Only show search in phone overview in portrait mode.
-            showFloatingSearch = !dp.getDeviceProperties().isLandscape();
-        } else {
-            // Only show search in tablet overview if taskbar is not visible.
-            showFloatingSearch = !dp.isTaskbarPresent || isTaskbarStashed(launcher);
-        }
+        boolean showFloatingSearch = isPhone ? !isLandscape : showTabletFloatingSearch;
         if (showFloatingSearch) {
             elements |= FLOATING_SEARCH_BAR;
         }
-        if (launcher.isSplitSelectionActive()) {
+        if (isSplitSelectionActive) {
             elements &= ~CLEAR_ALL_BUTTON & ~ADD_DESK_BUTTON;
         }
         return elements;
