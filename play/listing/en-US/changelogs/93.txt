@@ -1,0 +1,4 @@
+Expressive Launcher 5.3.0
+• Unfolded Foldable & Tablet Recents: restore carousel Clear All and Add Desk buttons in grid-only Overview when bottom action bar is hidden
+• Rotated Overview Fallback: keep Clear All reachable when Overview orientation hides the action bar
+• Immediate Overview Scroll Sync: align non-animated Overview entry scroll gates across fold and unfold transitions
