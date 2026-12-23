@@ -28,6 +28,7 @@ import static java.util.Objects.requireNonNullElse;
 import static java.util.concurrent.CompletableFuture.delayedExecutor;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
+import app.lawnchair.DeviceProfileOverrides;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
@@ -62,6 +63,7 @@ import com.android.launcher3.util.DaggerSingletonTracker;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.util.RunnableList;
+import com.android.launcher3.util.SandboxContext;
 import com.android.systemui.shared.Flags;
 
 import java.lang.ref.WeakReference;
@@ -131,6 +133,10 @@ public class GridCustomizationsProxy implements ProxyProvider {
     private static final String GET_ICON_THEMED = "/get_icon_themed";
     private static final String SET_ICON_THEMED = "/set_icon_themed";
     public static final String ICON_THEMED = "/icon_themed";
+    /** Wallpaper & Style home screen app label visibility contract */
+    private static final String WORKSPACE_ITEMS_LABEL_HIDDEN = "/workspace_items_label_hidden";
+    private static final String SET_WORKSPACE_ITEMS_LABEL_HIDDEN =
+            "/set_workspace_items_label_hidden";
     public static final String BOOLEAN_VALUE = "boolean_value";
 
     private static final String KEY_SURFACE_PACKAGE = "surface_package";
@@ -149,6 +155,7 @@ public class GridCustomizationsProxy implements ProxyProvider {
     private final ThemeManager mThemeManager;
     private final LauncherPrefs mPrefs;
     private final InvariantDeviceProfile mIdp;
+    private volatile Boolean mPreviewShowWorkspaceLabelsOverride = null;
 
     @Inject
     protected GridCustomizationsProxy(
@@ -253,6 +260,13 @@ public class GridCustomizationsProxy implements ProxyProvider {
                         + ", isMonoThemeEnabled=" + mThemeManager.isMonoThemeEnabled());
                 return cursor;
             }
+            case WORKSPACE_ITEMS_LABEL_HIDDEN: {
+                boolean showLabels = isWorkspaceIconLabelsEnabled();
+                MatrixCursor cursor = new MatrixCursor(new String[]{BOOLEAN_VALUE});
+                cursor.newRow().add(BOOLEAN_VALUE, showLabels ? 0 : 1);
+                Log.d(TAG, "query: path=" + path + ", labelHidden=" + (!showLabels));
+                return cursor;
+            }
             default: {
                 Log.d(TAG, "query: path=" + path + " not found, returning null.");
                 return null;
@@ -270,6 +284,14 @@ public class GridCustomizationsProxy implements ProxyProvider {
         int result = handleUpdate(path, values);
         if (result != 0) {
             mContext.getContentResolver().notifyChange(uri, null);
+            if (SET_WORKSPACE_ITEMS_LABEL_HIDDEN.equals(path)
+                    || WORKSPACE_ITEMS_LABEL_HIDDEN.equals(path)) {
+                String siblingPath = SET_WORKSPACE_ITEMS_LABEL_HIDDEN.equals(path)
+                        ? WORKSPACE_ITEMS_LABEL_HIDDEN
+                        : SET_WORKSPACE_ITEMS_LABEL_HIDDEN;
+                mContext.getContentResolver().notifyChange(
+                        uri.buildUpon().path(siblingPath).build(), null);
+            }
         }
         return result;
     }
@@ -315,9 +337,48 @@ public class GridCustomizationsProxy implements ProxyProvider {
                 mThemeManager.setMonoThemeEnabled(values.getAsBoolean(BOOLEAN_VALUE));
                 return 1;
             }
+            case WORKSPACE_ITEMS_LABEL_HIDDEN:
+            case SET_WORKSPACE_ITEMS_LABEL_HIDDEN: {
+                Boolean hideLabels = values != null ? values.getAsBoolean(BOOLEAN_VALUE) : null;
+                if (hideLabels == null) {
+                    return 0;
+                }
+                setWorkspaceIconLabelsEnabled(!hideLabels);
+                return 1;
+            }
             default:
                 return 0;
         }
+    }
+
+    private boolean isWorkspaceIconLabelsEnabled() {
+        Boolean previewOverride = mPreviewShowWorkspaceLabelsOverride;
+        if (previewOverride != null) {
+            return previewOverride;
+        }
+        return DeviceProfileOverrides.INSTANCE.get(mContext).isWorkspaceIconLabelsEnabled();
+    }
+
+    private void setWorkspaceIconLabelsEnabled(boolean showLabels) {
+        if (mContext instanceof SandboxContext) {
+            mPreviewShowWorkspaceLabelsOverride = showLabels;
+            try {
+                DeviceProfileOverrides.INSTANCE.get(mContext)
+                        .setPreviewShowHomeLabelsOverride(showLabels);
+            } catch (RuntimeException ignored) {
+                // SandboxContext without an initialized PreviewAppComponent in isolated tests.
+            }
+            if (mIdp != null) {
+                try {
+                    mIdp.onPreferencesChanged(mContext);
+                } catch (RuntimeException ignored) {
+                    // Allocated stub IDP in isolated unit tests.
+                }
+            }
+            return;
+        }
+        mPreviewShowWorkspaceLabelsOverride = null;
+        DeviceProfileOverrides.INSTANCE.get(mContext).setWorkspaceIconLabelsEnabled(showLabels);
     }
 
     /**
