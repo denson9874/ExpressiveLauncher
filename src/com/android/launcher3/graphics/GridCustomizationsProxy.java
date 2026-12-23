@@ -365,14 +365,14 @@ public class GridCustomizationsProxy implements ProxyProvider {
             try {
                 DeviceProfileOverrides.INSTANCE.get(mContext)
                         .setPreviewShowHomeLabelsOverride(showLabels);
-            } catch (RuntimeException ignored) {
-                // SandboxContext without an initialized PreviewAppComponent in isolated tests.
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Preview DeviceProfileOverrides unavailable in sandbox", e);
             }
             if (mIdp != null) {
                 try {
                     mIdp.onPreferencesChanged(mContext);
-                } catch (RuntimeException ignored) {
-                    // Allocated stub IDP in isolated unit tests.
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Preview IDP reload skipped in sandbox", e);
                 }
             }
             return;

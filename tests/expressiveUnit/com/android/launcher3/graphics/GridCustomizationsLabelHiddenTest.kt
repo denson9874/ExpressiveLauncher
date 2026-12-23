@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import app.lawnchair.DeviceProfileOverrides
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.ReloadHelper
 import com.android.launcher3.InvariantDeviceProfile
@@ -46,15 +45,6 @@ class GridCustomizationsLabelHiddenTest {
         fun reloadGrid() {
             // Avoids DisplayController wm.shell.Flags stub mismatch under unit-test android-all.
         }
-    }
-
-    private class TestPreviewSandboxContext(
-        base: Context,
-        private val sandboxDpo: DeviceProfileOverrides,
-    ) : SandboxContext(base) {
-        override fun shouldCleanUpOnDestroy(): Boolean = false
-        val dpo: DeviceProfileOverrides
-            get() = sandboxDpo
     }
 
     private lateinit var context: Context

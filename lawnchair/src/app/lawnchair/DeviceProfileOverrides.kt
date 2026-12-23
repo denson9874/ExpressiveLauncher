@@ -31,7 +31,7 @@ class DeviceProfileOverrides @Inject constructor(
         tracker.addCloseable(this)
     }
     private val rootContext: Context = unwrapSandboxContext(context)
-    private val prefs by lazy { PreferenceManager.getInstance(rootContext) }
+    private val prefs by lazy { PreferenceManager.getInstance(context) }
     private val preferenceManager2 by lazy { PreferenceManager2.getInstance(rootContext) }
     private val hasHinge = context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
 
