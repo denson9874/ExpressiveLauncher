@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 93,
-  "versionName": "5.3.0",
-  "sha256": "e748493c950f4c579fc948d7e83f11f4a72ffb8bad03a1f1d0575c87f0024b45",
+  "versionCode": 94,
+  "versionName": "5.3.1",
+  "sha256": "403b5078114a4e2c8bb333b5929ac963094fb006cca2378e31a4cae184289c46",
   "sizeBytes": 24660445,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.3.0-93/ExpressiveLauncherL3.5.3.0.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.3.0 (Build 93): Restore Recents Clear All and Add Desk buttons on unfolded foldables and tablets in grid-only Overview, keep Clear All reachable when rotation hides the bottom action bar, and sync immediate Overview entry scroll gates."
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.3.1-94/ExpressiveLauncherL3.5.3.1.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.3.1 (Build 94): Sync Android 17 Wallpaper & Style Show app names toggle bidirectionally with home screen icon labels while isolating live SandboxContext previews."
 }
