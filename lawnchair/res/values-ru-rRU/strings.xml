@@ -182,9 +182,9 @@
     <string name="gesturenavcontract_label">Использовать API GestureNavContract</string>
     <string name="gesturenavcontract_description">Поддержка расширенной анимации Android при использовании жестов навигации</string>
     <string name="gesturenavcontract_warning_incompatibility">Поддержка Вашего устройства - неполная. Это может привести к визуальным проблемам с анимацией.</string>
-    <string name="vibration_feedback_level_label">Vibration feedback level</string>
+    <string name="vibration_feedback_level_label">Уровень виброотклика</string>
     <string name="vibration_feedback_no_feedback_choice">Отключено</string>
-    <string name="vibration_feedback_minimal_choice">Minimal</string>
+    <string name="vibration_feedback_minimal_choice">Минимальный</string>
     <string name="vibration_feedback_default_choice">По умолчанию</string>
     <string name="vibration_feedback_expressive_choice">Выразительно</string>
     <string name="recents_lock_unlock">Блокировка приложений</string>
@@ -199,19 +199,19 @@
     App suggestions
     -->
     <string name="suggestion_pref_screen_title">Рекомендации</string>
-    <string name="global_predictions_label">Show suggestion features</string>
-    <string name="app_predictions_label">App suggestions</string>
-    <string name="prediction_mode_label">Suggestions provider</string>
-    <string name="app_predictions_disable_reason_pre_q_description">This feature requires Android 10 or higher</string>
+    <string name="global_predictions_label">Показывать функции рекомендаций</string>
+    <string name="app_predictions_label">Рекомендации приложений</string>
+    <string name="prediction_mode_label">Источник рекомендаций</string>
+    <string name="app_predictions_disable_reason_pre_q_description">Для этой функции требуется Android 10 или выше</string>
     <string name="prediction_mode_system">На основе системы</string>
     <string name="prediction_mode_none">Выкл</string>
-    <string name="prediction_weighted_usage_stats_label">Use device usage data</string>
-    <string name="prediction_weighted_usage_stats_description">Use your device\'s usage statistics to make suggestions more accurate</string>
-    <string name="dismissed_prediction_apps_label">Blocked apps</string>
-    <string name="dismissed_prediction_apps_label_with_count">Blocked apps (%1$d)</string>
-    <string name="prediction_system_settings">Manage system suggestions</string>
-    <string name="missing_usage_access_label">Usage access needed</string>
-    <string name="missing_usage_access_desc">To improve app suggestions, turn on usage access for <xliff:g id="name" example="Lawnchair">%1$s</xliff:g></string>
+    <string name="prediction_weighted_usage_stats_label">Использовать данные об использовании устройства</string>
+    <string name="prediction_weighted_usage_stats_description">Использовать статистику использования устройства для более точных рекомендаций</string>
+    <string name="dismissed_prediction_apps_label">Заблокированные приложения</string>
+    <string name="dismissed_prediction_apps_label_with_count">Заблокированные приложения (%1$d)</string>
+    <string name="prediction_system_settings">Управление системными рекомендациями</string>
+    <string name="missing_usage_access_label">Требуется доступ к статистике использования</string>
+    <string name="missing_usage_access_desc">Чтобы улучшить рекомендации приложений, включите доступ к статистике использования для <xliff:g id="name" example="Lawnchair">%1$s</xliff:g></string>
     <!--
 
     Notifications
@@ -599,7 +599,7 @@
     <string name="wallpaper_quick_picker">Быстрая смена обоев</string>
     <string name="status_bar_label">Строка состояния</string>
     <string name="show_status_bar">Показывать строку состояния</string>
-    <string name="dark_status_bar_label">Темная строка состояния</string>
+    <string name="dark_status_bar_label">Тёмные значки строки состояния</string>
     <string name="status_bar_clock_label">Часы в строке состояния</string>
     <string name="status_bar_clock_description">Динамически скрывать часы в строке состояния на главной странице</string>
     <string name="home_screen_text_color">Цвет текста</string>
@@ -631,7 +631,7 @@
     <string name="hotseat_bg_vertical_inset_top">Верхний отступ</string>
     <string name="hotseat_bg_vertical_inset_bottom">Нижний отступ</string>
     <string name="hotseat_bg_color_label">Цвет фона</string>
-    <string name="hotseat_bg_corner_radius">Background corner radius</string>
+    <string name="hotseat_bg_corner_radius">Радиус скругления углов фона</string>
     <string name="hotseat_bg_alpha">Прозрачность фона</string>
     <!-- Pause apps shortcut -->
     <string name="pause">Приостановить</string>
@@ -643,7 +643,7 @@
     <string name="open_in_store_drop_target_label">Открыть в магазине приложений</string>
     <string name="dock_icons">Иконки док-панели</string>
     <string name="dock_rows">Строки док-панели</string>
-    <string name="dock_pages">Dock pages</string>
+    <string name="dock_pages">Страницы док-панели</string>
     <string name="state_folded">%1$s (сложено)</string>
     <string name="state_unfolded">%1$s (разложено)</string>
     <string name="folded_label">Сложено</string>
@@ -751,8 +751,8 @@
     <string name="custom_search_label">Имя поисковой системы</string>
     <string name="custom_search_url">URL поисковой системы</string>
     <string name="custom_search_suggestions_url">URL поисковых подсказок</string>
-    <string name="custom_search_input_hint">&#37; будет заменен на поисковый запрос</string>
-    <string name="custom_search_suggestions_hint">&#37; будет заменен на поисковый запрос. Результаты должны быть в формате JSON OpenSearch.</string>
+    <string name="custom_search_input_hint">&#37;s будет заменен на поисковый запрос</string>
+    <string name="custom_search_suggestions_hint">&#37;s будет заменен на поисковый запрос. Результаты должны быть в формате JSON OpenSearch.</string>
     <!-- Labels of each search result types -->
     <string name="show_search_result_types">Показывать в результатах поиска</string>
     <string name="search_pref_result_apps_and_shortcuts_title">Приложения и Ярлыки</string>
@@ -802,7 +802,7 @@
     <string name="permissions_external_storage_description">Для поиска файлов предоставьте доступ к внешнему хранилищу Вашего устройства приложению <xliff:g id="name" example="My App">%1$s</xliff:g></string>
     <string name="permissions_manage_storage">Необходим доступ на управление хранилищем</string>
     <string name="permissions_manage_storage_description">Для отображения файлов в результатах поиск приложению <xliff:g id="name" example="My App">%1$s</xliff:g> требуется разрешение на управление всеми файлами на устройстве. Это разрешение используется исключительно для составления списка файлов и не будет использоваться для чтения или изменения содержимого персональных файлов.</string>
-    <string name="permission_desc_wallpaper_base">Для отображения предпросмотра обоев и включения их в резервные копии приложению <xliff:g id="name" example="My App">%1$s</xliff:g> требуется соответствующее разрешение. Это обусловлено системным ограничением доступа к данным обоев.</string>
+    <string name="permission_desc_wallpaper_base">Для отображения предпросмотра обоев и включения их в резервные копии приложению <xliff:g id="name" example="My App">%1$s</xliff:g> требуется разрешение %2$s. Это обусловлено системным ограничением доступа к данным обоев.</string>
     <string name="permission_desc_ending_read_all_files">на чтение всех файлов устройства</string>
     <string name="permission_desc_ending_manage_all_files">на управление всеми файлами устройства</string>
     <string name="permission_desc_wallpaper_multiple">Требуется выдача нескольких разрешений</string>

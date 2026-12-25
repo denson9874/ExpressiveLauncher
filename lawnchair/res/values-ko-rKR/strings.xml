@@ -600,7 +600,7 @@
     <string name="wallpaper_quick_picker">빠른 배경화면 선택 도구</string>
     <string name="status_bar_label">상태 표시줄</string>
     <string name="show_status_bar">상태 표시줄 표시</string>
-    <string name="dark_status_bar_label">어두운 상태 표시줄</string>
+    <string name="dark_status_bar_label">어두운 상태 표시줄 아이콘</string>
     <string name="status_bar_clock_label">상태 표시줄 시계</string>
     <string name="status_bar_clock_description">Dynamically hide the status bar clock on the first screen</string>
     <string name="home_screen_text_color">텍스트 색상</string>
@@ -751,7 +751,7 @@
     <string name="custom_search_label">검색 엔진 이름</string>
     <string name="custom_search_url">검색 엔진 URL</string>
     <string name="custom_search_suggestions_url">검색 제안 URL</string>
-    <string name="custom_search_input_hint">&#37;가 검색 쿼리로 대체됩니다</string>
+    <string name="custom_search_input_hint">&#37;s가 검색 쿼리로 대체됩니다</string>
     <string name="custom_search_suggestions_hint">&#37;s는 검색어로 대체됩니다. 결과는 JSON OpenSearch 형식이어야 합니다.</string>
     <!-- Labels of each search result types -->
     <string name="show_search_result_types">검색 결과에 보여주기</string>
@@ -820,7 +820,7 @@
     <string name="grant_requested_permissions_tap">여기를 눌러 권한 허용</string>
     <!-- Message shown when all home screen views are removed -->
     <string name="home_screen_all_views_removed_msg">홈화면 클리어</string>
-    <string name="lawnchair_actions">Actions</string>
-    <string name="lawnchair_action_failed">Failed to trigger action</string>
-    <string name="please_wait">Please wait…</string>
+    <string name="lawnchair_actions">동작</string>
+    <string name="lawnchair_action_failed">동작을 실행하지 못했습니다</string>
+    <string name="please_wait">잠시 기다려 주세요…</string>
 </resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expressive_feed_title">Google Discover</string>
+    <string name="expressive_feed_show">Afficher Google Discover</string>
+    <string name="expressive_feed_other_feeds">Autres flux</string>
+    <string name="expressive_feed_show_selected">Afficher le flux sélectionné</string>
+    <string name="expressive_feed_swipe_right">Balayez vers la droite depuis la première page de l\'écran d\'accueil pour ouvrir Discover.</string>
+    <string name="expressive_feed_swipe_left">Balayez vers la gauche depuis la première page de l\'écran d\'accueil pour ouvrir Discover.</string>
+    <string name="expressive_feed_setup">Configurer Google Discover</string>
+    <string name="expressive_feed_setup_description">Installe le module Discover inclus avec Expressive. Android peut vous demander d\'autoriser les installations depuis Expressive. Si Play Protect propose de l\'analyser, choisissez Analyser l\'appli, puis Installer.</string>
+    <string name="expressive_feed_update">Mettre à jour le composant Discover</string>
+    <string name="expressive_feed_update_description">Un composant d\'arrière-plan mis à jour est inclus avec cette version d\'Expressive.</string>
+    <string name="expressive_feed_preparing">Préparation de Google Discover…</string>
+    <string name="expressive_feed_checking">Vérification de Google Discover…</string>
+    <string name="expressive_feed_google_install">Obtenir l\'application Google</string>
+    <string name="expressive_feed_google_description">Discover est fourni par l\'application Google. Installez-la ou activez-la, puis revenez ici pour terminer la configuration.</string>
+    <string name="expressive_feed_google_enable">Activer l\'application Google</string>
+    <string name="expressive_feed_support_enable">Activer le composant Discover</string>
+    <string name="expressive_feed_support_disabled">Le composant d\'arrière-plan est désactivé. Activez-le dans les informations de l\'application pour utiliser Discover.</string>
+    <string name="expressive_feed_support_attention">Vérifier le composant Discover</string>
+    <string name="expressive_feed_play_unavailable">Google Discover est disponible dans l\'édition FOSS d\'Expressive, pas dans l\'édition Google Play.</string>
+    <string name="expressive_feed_support_replace">Remplacer le composant Discover</string>
+    <string name="expressive_feed_support_incompatible">Le module Expressive Feed installé a été conçu pour une autre édition d\'Expressive, de sorte que Discover ne peut pas se connecter. Remplacez-le par la version incluse dans cette application.</string>
+    <string name="expressive_feed_support_unavailable">Le composant Discover est installé mais indisponible. Vérifiez qu\'il est activé dans les informations de l\'application.</string>
+    <string name="expressive_feed_setup_unavailable">La configuration de Discover n\'est pas disponible dans cette version.</string>
+    <string name="expressive_feed_retry">Réessayer la configuration</string>
+    <string name="expressive_feed_setup_failed">Impossible de configurer Google Discover. Réessayez ; vos paramètres actuels de l\'écran d\'accueil sont conservés.</string>
+    <string name="expressive_feed_permission_needed">Pour terminer la configuration de Discover, définissez Expressive sur Toujours autoriser dans Installation d\'applis inconnues (Demander à chaque fois ne suffit pas), puis réessayez.</string>
+    <string name="expressive_feed_setup_cancelled">La configuration n\'a pas été terminée. Si Android indique \"Application non installée\", un ancien Expressive Feed est probablement encore installé dans votre espace privé ou votre profil professionnel : désinstallez-le à cet endroit, puis réessayez.</string>
+</resources>
