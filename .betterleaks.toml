@@ -1,0 +1,24 @@
+title = "ExpressiveLauncher Secret Gate"
+
+prefilter = '''
+matchesAny(attributes["path"], [
+  `keystore\.properties\.example$`,
+  `ci/jenkins/plugins\.lock\.txt$`,
+  `(?:^|/)android/prebuilts/`,
+  `(?:^|/)docs/reference/upstream-github/`,
+  `(?:^|/)android/tests/`,
+  `(?:^|/)tests?/fixtures/`,
+  `(?:^|/)ci/tests/`,
+  `(?:^|/)\.reference/`,
+])
+'''
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "android-signing-hardcoded-password"
+description = "Hardcoded Android signing keystore or key password"
+regex = '''(?i)(?:storePassword|keyPassword)\s*=\s*["']([^$"'\s]{4,})["']'''
+keywords = ["storePassword", "keyPassword"]
+tags = ["android", "signing", "critical"]
