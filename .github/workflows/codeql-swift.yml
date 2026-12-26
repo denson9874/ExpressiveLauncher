@@ -1,0 +1,61 @@
+# Copyright 2026 Daryl Denson and Expressive Launcher contributors.
+# SPDX-License-Identifier: Apache-2.0
+# https://github.com/denson9874/ExpressiveLauncher
+
+name: CodeQL (Swift Tools)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.swift'
+      - '.github/workflows/codeql-swift.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.swift'
+      - '.github/workflows/codeql-swift.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-swift:
+    name: Analyze (swift)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@311b4ee155dcdab395044f00946f664bd51ff173 # v4
+        with:
+          languages: swift
+          build-mode: manual
+
+      - name: Compile standalone Swift tools for analysis
+        shell: bash
+        run: |
+          codeql_swift_output="$RUNNER_TEMP/codeql-swift"
+          while IFS= read -r -d '' source; do
+            mkdir -p "$codeql_swift_output/$(dirname "$source")"
+            xcrun swiftc "$source" -o "$codeql_swift_output/${source%.swift}"
+          done < <(git ls-files -z -- '*.swift')
+
+      - name: Analyze and upload security results
+        uses: github/codeql-action/analyze@311b4ee155dcdab395044f00946f664bd51ff173 # v4
+        with:
+          category: "/language:swift"
+          wait-for-processing: true

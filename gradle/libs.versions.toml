@@ -20,6 +20,10 @@ mockito = "5.23.0"
 mockitoKotlin = "6.3.0"
 truth = "1.4.5"
 robolectric = "4.17-beta-4"
+roborazzi = "1.84.0"
+errorproneCore = "2.54.0"
+nullaway = "0.14.4"
+jazzer = "0.30.0"
 testRules = "1.7.0"
 testRunner = "1.7.0"
 
@@ -37,6 +41,8 @@ google-protobuf = "com.google.protobuf:0.10.0"
 cash-licensee = "app.cash.licensee:1.14.1"
 rikka-refine = { id = "dev.rikka.tools.refine", version.ref = "refine" }
 diffplug-spotless = "com.diffplug.spotless:8.10.0"
+errorprone = "net.ltgt.errorprone:5.2.0"
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 
 [libraries]
 # AndroidX
@@ -157,6 +163,11 @@ mockito-robolectric = { group = "org.mockito", name = "mockito-core", version.re
 mockito-robolectric-bytebuddy = "net.bytebuddy:byte-buddy:1.18.12-jdk5"
 mockito-robolectric-bytebuddy-agent = "net.bytebuddy:byte-buddy-agent:1.18.12"
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
+roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
+errorprone-core = { group = "com.google.errorprone", name = "error_prone_core", version.ref = "errorproneCore" }
+nullaway = { group = "com.uber.nullaway", name = "nullaway", version.ref = "nullaway" }
+jazzer-api = { group = "com.code-intelligence", name = "jazzer-api", version.ref = "jazzer" }
 
 [bundles]
 accompanist = ["accompanist-adaptive", "accompanist-drawablepainter", "accompanist-permissions"]

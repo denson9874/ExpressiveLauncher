@@ -1,0 +1,37 @@
+rules:
+  - id: eos-naive-google-or-launcher-package-trust
+    languages: [java, kotlin]
+    severity: ERROR
+    message: >-
+      Package-name string check on 'google' or 'com.android.launcher3' detected. Verify caller
+      UID (Binder.getCallingUid() / Process.SYSTEM_UID), FLAG_SYSTEM, or platform signing cert
+      digest (RomEntitlement) to prevent unprivileged package-name spoofing.
+    pattern-either:
+      - pattern: $PKG.contains("google")
+      - pattern: $PKG.startsWith("com.google.")
+      - pattern: $PKG.equals("com.android.launcher3")
+      - pattern: '"com.android.launcher3".equals($PKG)'
+
+  - id: eos-world-readable-shared-prefs-or-files
+    languages: [java, kotlin]
+    severity: ERROR
+    message: World-readable/writable mode detected; restrict permissions to MODE_PRIVATE.
+    pattern-either:
+      - pattern: Context.MODE_WORLD_READABLE
+      - pattern: Context.MODE_WORLD_WRITABLE
+
+  - id: el-appwidget-update-options-null-bundle
+    languages: [java, kotlin]
+    severity: WARNING
+    message: >-
+      AppWidgetManager.updateAppWidgetOptions called with null Bundle; ensure non-null options
+      on async UiThreadHelper paths (Issue #11 NPE guard).
+    pattern: $MGR.updateAppWidgetOptions($ID, null)
+
+  - id: eos-privileged-status-bar-binding-check
+    languages: [java, kotlin]
+    severity: WARNING
+    message: >-
+      Service binding detected; if binding to SystemUI/TouchInteractionService, verify
+      STATUS_BAR_SERVICE permission gate and capped retries so unrooted devices incur zero loops.
+    pattern: $CTX.bindService($INTENT, $CONN, $FLAGS)

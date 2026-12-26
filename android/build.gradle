@@ -19,6 +19,8 @@ plugins {
     alias(libs.plugins.cash.licensee)
     alias(libs.plugins.rikka.refine)
     alias(libs.plugins.diffplug.spotless)
+    alias(libs.plugins.errorprone)
+    alias(libs.plugins.roborazzi)
 }
 
 allprojects {
@@ -825,6 +827,15 @@ dependencies {
     }
     testImplementation files(unsignedRobolectricConscrypt.flatMap { it.archiveFile })
     testImplementation libs.androidx.test.core
+    testImplementation libs.roborazzi
+    testImplementation libs.roborazzi.junit.rule
+    testImplementation libs.jazzer.api
+    errorprone libs.errorprone.core
+    errorprone libs.nullaway
+    if (providers.gradleProperty("enableErrorProne").map { it.toBoolean() }.getOrElse(false)) {
+        annotationProcessor libs.errorprone.core
+        annotationProcessor libs.nullaway
+    }
 
     androidTestImplementation libs.androidx.junit
     androidTestImplementation libs.androidx.test.rules
@@ -841,6 +852,24 @@ ksp {
     arg("dagger.hilt.disableModulesHaveInstallInCheck", "true")
 }
 
+
+def enableErrorProne = providers.gradleProperty("enableErrorProne").map { it.toBoolean() }.getOrElse(false)
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("android/tests/roborazzi"))
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.errorprone {
+        enabled.set(enableErrorProne)
+        disableAllChecks.set(true)
+        excludedPaths.set(".*/build/generated/.*")
+        option("NullAway:AnnotatedPackages", "dev.launcher.expressive,app.lawnchair")
+        option("NullAway:TreatGeneratedAsUnannotated", "true")
+        option("NullAway:ExcludedFieldAnnotations", "javax.inject.Inject,dagger.assisted.AssistedInject")
+        check("NullAway", enableErrorProne ? net.ltgt.gradle.errorprone.CheckSeverity.WARN : net.ltgt.gradle.errorprone.CheckSeverity.OFF)
+    }
+}
 
 spotless {
     java {
