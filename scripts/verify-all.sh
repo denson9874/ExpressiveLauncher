@@ -8,12 +8,14 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 REPORT_DIR="${REPO_ROOT}/.reference/reports"
 LOG_FILE="${REPORT_DIR}/verify-latest.log"
 RUN_GRADLE=0
+RUN_ERRORPRONE=0
 SCAN_MODE="dir"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/verify-all.sh [--gradle] [--git-history]
+Usage: scripts/verify-all.sh [--gradle] [--errorprone] [--git-history]
   --gradle       Also run Gradle Expressive debug unit tests
+  --errorprone   Run opt-in Error Prone + NullAway check on Expressive debug Java sources
   --git-history  Scan full git history with betterleaks instead of working tree
   -h, --help     Show help
 EOF
@@ -22,6 +24,7 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --gradle) RUN_GRADLE=1; shift ;;
+    --errorprone) RUN_ERRORPRONE=1; shift ;;
     --git-history) SCAN_MODE="git"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -78,7 +81,12 @@ mkdir -p "$REPORT_DIR"
     fi
   fi
 
-  # Gate 3 (Optional): Gradle Expressive unit tests
+  # Gate 3 (Optional): Gradle Expressive unit tests & Error Prone/NullAway
+  if [ "$RUN_ERRORPRONE" -eq 1 ]; then
+    echo "=== [GATE] Opt-in Error Prone + NullAway (Expressive Debug) ==="
+    (cd "$REPO_ROOT" && perl -e 'alarm 600; exec @ARGV' -- ./gradlew --no-scan -PenableErrorProne=true compileLawnWithQuickstepExpressiveDebugJavaWithJavac)
+  fi
+
   if [ "$RUN_GRADLE" -eq 1 ]; then
     echo "=== [GATE] Gradle Expressive Debug Unit Tests ==="
     (cd "$REPO_ROOT" && perl -e 'alarm 600; exec @ARGV' -- ./gradlew --no-scan testLawnWithQuickstepExpressiveDebugUnitTest)

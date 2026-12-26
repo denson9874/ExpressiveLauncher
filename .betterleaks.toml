@@ -9,6 +9,8 @@ matchesAny(attributes["path"], [
   `(?:^|/)android/tests/`,
   `(?:^|/)tests?/fixtures/`,
   `(?:^|/)ci/tests/`,
+  `(?:^|/)build/`,
+  `(?:^|/)\.gradle/`,
   `(?:^|/)\.reference/`,
 ])
 '''
