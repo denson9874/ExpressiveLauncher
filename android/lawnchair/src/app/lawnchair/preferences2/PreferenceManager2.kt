@@ -76,8 +76,10 @@ import com.patrykmichalik.opto.core.PreferenceManager
 import com.patrykmichalik.opto.core.setBlocking
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,6 +89,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 @LauncherAppSingleton
 class PreferenceManager2 @Inject constructor(
@@ -121,9 +124,30 @@ class PreferenceManager2 @Inject constructor(
     override val preferencesDataStore = context.preferencesDataStore
 
     @Volatile
-    private var cachedPreferences: Preferences = emptyPreferences()
+    private var cachedPreferences: Preferences? = null
 
-    fun getCachedPreferences(): Preferences = cachedPreferences
+    // Pre-warm DataStore off the main thread immediately during construction without stalling
+    // constructor init. Synchronous firstCached() callers (e.g. LoaderCursor.checkItemPlacement,
+    // DatabaseHelper migration, DeviceProfileOverrides) hit the cache in 0ms once loaded, or
+    // deterministically await this in-flight IO load rather than observing stale emptyPreferences().
+    private val initialPreferencesLoad: Deferred<Preferences> = ioScope.async {
+        runCatching { preferencesDataStore.data.first() }
+            .getOrElse { emptyPreferences() }
+            .also { loaded ->
+                if (cachedPreferences == null) {
+                    cachedPreferences = loaded
+                }
+            }
+    }
+
+    fun getCachedPreferences(): Preferences {
+        cachedPreferences?.let { return it }
+        val loaded = runBlocking { initialPreferencesLoad.await() }
+        if (cachedPreferences == null) {
+            cachedPreferences = loaded
+        }
+        return cachedPreferences ?: loaded
+    }
 
     fun refreshCachedPreferences() {
         ioScope.launch {
@@ -137,7 +161,8 @@ class PreferenceManager2 @Inject constructor(
     fun setCurrentIconShape(shape: IconShape) {
         iconShape.setBlocking(shape)
         lastInitializedIconShape = shape
-        cachedPreferences = cachedPreferences.toMutablePreferences().apply {
+        val current = getCachedPreferences()
+        cachedPreferences = current.toMutablePreferences().apply {
             this[iconShapeKey] = shape.toString()
         }
     }
@@ -925,7 +950,7 @@ class PreferenceManager2 @Inject constructor(
     )
 
     @Volatile
-    private var lastInitializedIconShape: IconShape = iconShape.firstCached(this)
+    private var lastInitializedIconShape: IconShape? = null
 
     init {
         preferencesDataStore.data
@@ -955,11 +980,15 @@ class PreferenceManager2 @Inject constructor(
             }
         }
 
-        initializeIconShape(lastInitializedIconShape)
         iconShape.get()
             .distinctUntilChanged()
             .onEach { shape ->
-                if (shape != lastInitializedIconShape) {
+                val previous = lastInitializedIconShape
+                if (previous == null) {
+                    lastInitializedIconShape = shape
+                    initializeIconShape(shape)
+                    syncIconShapeToLauncherPrefs(shape)
+                } else if (shape != previous) {
                     lastInitializedIconShape = shape
                     initializeIconShape(shape)
                     syncIconShapeToLauncherPrefs(shape)
