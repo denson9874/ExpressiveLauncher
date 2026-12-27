@@ -46,6 +46,7 @@ import app.lawnchair.ui.preferences.components.layout.PreferenceLazyColumn
 import app.lawnchair.ui.preferences.components.layout.PreferenceTemplate
 import app.lawnchair.ui.theme.preferenceGroupColor
 import com.android.launcher3.R
+import com.android.launcher3.util.LabelComparator
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -118,7 +119,7 @@ class PositionalListState<T, K : Any>(
      * Re-sorts the active section alphabetically while maintaining the inactive section's order.
      */
     fun sortActiveItems() {
-        val active = items.take(activeCount).sortedBy { labelSelector(it.data) }
+        val active = items.take(activeCount).sortedWith(compareBy(LabelComparator()) { labelSelector(it.data) })
         val inactive = items.drop(activeCount)
         notifyChange(active + inactive, activeCount)
     }
@@ -298,7 +299,7 @@ class PositionalListState<T, K : Any>(
             labelSelector: (T) -> String,
         ): List<PositionalListItem<T, K>> {
             val active = items.take(activeCount)
-            val inactive = items.drop(activeCount).sortedBy { labelSelector(it.data) }
+            val inactive = items.drop(activeCount).sortedWith(compareBy(LabelComparator()) { labelSelector(it.data) })
             return active + inactive
         }
     }
