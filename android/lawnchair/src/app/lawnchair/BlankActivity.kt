@@ -26,13 +26,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.os.bundleOf
 import app.lawnchair.ui.theme.EdgeToEdge
 import app.lawnchair.ui.theme.LawnchairTheme
-import app.lawnchair.util.unsafeLazy
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 class BlankActivity : ComponentActivity() {
 
-    private val resultReceiver: ResultReceiver? by unsafeLazy {
+    private val resultReceiver: ResultReceiver? by lazy(LazyThreadSafetyMode.NONE) {
         intent.getParcelableExtra("callback", ResultReceiver::class.java)
     }
     private var resultSent = false

@@ -31,6 +31,7 @@ import com.android.launcher3.widget.LocalColorExtractor;
 import com.android.systemui.monet.Style;
 
 import java.util.Map;
+import java.util.function.IntFunction;
 
 import app.lawnchair.theme.ThemeProvider;
 import app.lawnchair.theme.ThemeProviderKt;
@@ -43,6 +44,7 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
 
     @Nullable
     private final ThemeProvider mThemeProvider;
+    private final IntFunction<ColorScheme> mSeedSchemeFactory;
     @Nullable
     private Listener mListener;
 
@@ -53,7 +55,17 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
 
     @VisibleForTesting
     AccentColorExtractor(@Nullable ThemeProvider themeProvider) {
+        this(themeProvider, seedColor -> themeProvider != null
+                ? themeProvider.getColorScheme(seedColor)
+                : new MonetColorSchemeCompat(seedColor, Style.TONAL_SPOT));
+    }
+
+    @VisibleForTesting
+    AccentColorExtractor(
+            @Nullable ThemeProvider themeProvider,
+            IntFunction<ColorScheme> seedSchemeFactory) {
         mThemeProvider = themeProvider;
+        mSeedSchemeFactory = seedSchemeFactory;
     }
 
     @Override
@@ -77,9 +89,7 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
             return null;
         }
         int seedColor = colors.getPrimaryColor().toArgb();
-        ColorScheme colorScheme = mThemeProvider != null
-                ? mThemeProvider.getColorScheme(seedColor)
-                : new MonetColorSchemeCompat(seedColor, Style.TONAL_SPOT);
+        ColorScheme colorScheme = mSeedSchemeFactory.apply(seedColor);
         return generateColorsOverride(colorScheme);
     }
 

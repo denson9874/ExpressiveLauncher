@@ -183,7 +183,7 @@ public class GridCustomizationsProxy implements ProxyProvider {
 
         switch (path) {
             case KEY_SHAPE_OPTIONS: {
-                if (Flags.newCustomizationPickerUi()) {
+                if (isNewCustomizationPickerUiEnabled()) {
                     MatrixCursor cursor = new MatrixCursor(new String[]{
                             KEY_SHAPE_KEY, KEY_SHAPE_TITLE, KEY_PATH, KEY_IS_DEFAULT});
                     final String currentShape = getCurrentIconShapeKey();
@@ -299,7 +299,7 @@ public class GridCustomizationsProxy implements ProxyProvider {
                 mIdp.setCurrentGrid(mContext, gridName);
 
                 LauncherModel launcherModel = LauncherAppState.getInstance(mContext).getModel();
-                if (Flags.newCustomizationPickerUi() && launcherModel.isActive()) {
+                if (isNewCustomizationPickerUiEnabled() && launcherModel.isActive()) {
                     try {
                         // Wait for device profile to be fully reloaded and applied to the launcher
                         loadModelSync(launcherModel);
@@ -310,7 +310,7 @@ public class GridCustomizationsProxy implements ProxyProvider {
                 return 1;
             }
             case SET_SHAPE:
-                if (Flags.newCustomizationPickerUi()) {
+                if (isNewCustomizationPickerUiEnabled()) {
                     String shapeKey = requireNonNullElse(values.getAsString(KEY_SHAPE_KEY), "");
                     applyIconShapeUpdate(shapeKey);
                 }
@@ -322,6 +322,15 @@ public class GridCustomizationsProxy implements ProxyProvider {
             }
             default:
                 return 0;
+        }
+    }
+
+    private static boolean isNewCustomizationPickerUiEnabled() {
+        try {
+            return Flags.newCustomizationPickerUi();
+        } catch (NoSuchMethodError e) {
+            // Android 17 finalized and removed the new_customization_picker_ui flag.
+            return true;
         }
     }
 

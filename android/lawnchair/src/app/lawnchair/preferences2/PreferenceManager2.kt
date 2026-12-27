@@ -943,8 +943,10 @@ class PreferenceManager2 @Inject constructor(
             .onEach { shape ->
                 initializeIconShape(shape)
                 syncIconShapeToLauncherPrefs(shape)
-                L3ThemeManager.INSTANCE.get(context)
-                LauncherAppState.getInstance(context).model.reloadIfActive()
+                runCatching {
+                    L3ThemeManager.INSTANCE.get(context)
+                    LauncherAppState.getInstance(context).model.reloadIfActive()
+                }
             }
             .launchIn(scope)
 

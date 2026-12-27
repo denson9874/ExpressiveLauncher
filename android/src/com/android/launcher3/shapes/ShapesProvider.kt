@@ -36,8 +36,15 @@ object ShapesProvider {
     const val SEVEN_SIDED_COOKIE_KEY = "seven_sided_cookie"
     const val ARCH_KEY = "arch"
 
+    private fun isNewCustomizationPickerUiEnabled(): Boolean = try {
+        Flags.newCustomizationPickerUi()
+    } catch (_: NoSuchMethodError) {
+        // Android 17 finalized and removed the new_customization_picker_ui flag.
+        true
+    }
+
     val iconShapes: Array<IconShapeModel> =
-        if (Flags.newCustomizationPickerUi() && LauncherFlags.enableLauncherIconShapes()) {
+        if (isNewCustomizationPickerUiEnabled() && LauncherFlags.enableLauncherIconShapes()) {
             arrayOf(
                 IconShapeModel(
                     key = CIRCLE_KEY,
