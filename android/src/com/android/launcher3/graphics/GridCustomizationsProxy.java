@@ -30,6 +30,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.graphics.Bitmap;
@@ -43,6 +44,9 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+
+import app.lawnchair.icons.shape.IconShape;
+import app.lawnchair.preferences2.PreferenceManager2;
 
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.InvariantDeviceProfile.GridOption;
@@ -62,6 +66,7 @@ import com.android.launcher3.util.DaggerSingletonTracker;
 import com.android.launcher3.util.Executors;
 import com.android.launcher3.util.Preconditions;
 import com.android.launcher3.util.RunnableList;
+import com.android.launcher3.util.SandboxContext;
 import com.android.systemui.shared.Flags;
 
 import java.lang.ref.WeakReference;
@@ -181,7 +186,7 @@ public class GridCustomizationsProxy implements ProxyProvider {
                 if (Flags.newCustomizationPickerUi()) {
                     MatrixCursor cursor = new MatrixCursor(new String[]{
                             KEY_SHAPE_KEY, KEY_SHAPE_TITLE, KEY_PATH, KEY_IS_DEFAULT});
-                    final String currentShape = mPrefs.get(PREF_ICON_SHAPE);
+                    final String currentShape = getCurrentIconShapeKey();
                     IconShapeModel[] availableShapes = ShapesProvider.INSTANCE.getIconShapes();
 
                     if (availableShapes.length == 0) {
@@ -306,8 +311,8 @@ public class GridCustomizationsProxy implements ProxyProvider {
             }
             case SET_SHAPE:
                 if (Flags.newCustomizationPickerUi()) {
-                    mPrefs.put(PREF_ICON_SHAPE,
-                            requireNonNullElse(values.getAsString(KEY_SHAPE_KEY), ""));
+                    String shapeKey = requireNonNullElse(values.getAsString(KEY_SHAPE_KEY), "");
+                    applyIconShapeUpdate(shapeKey);
                 }
                 return 1;
             case ICON_THEMED:
@@ -318,6 +323,60 @@ public class GridCustomizationsProxy implements ProxyProvider {
             default:
                 return 0;
         }
+    }
+
+    private String getCurrentIconShapeKey() {
+        String prefShape = requireNonNullElse(mPrefs.get(PREF_ICON_SHAPE), "");
+        if (mContext instanceof SandboxContext) {
+            if (!TextUtils.isEmpty(prefShape)) {
+                return prefShape;
+            }
+            Context rootContext = unwrapSandboxContext(mContext);
+            try {
+                return IconShape.toAospShapeKey(
+                        PreferenceManager2.getInstance(rootContext).getCurrentIconShape());
+            } catch (RuntimeException e) {
+                Log.w(TAG, "PreferenceManager2 unavailable for sandbox shape query", e);
+                return prefShape;
+            }
+        }
+        try {
+            return IconShape.toAospShapeKey(
+                    PreferenceManager2.getInstance(mContext).getCurrentIconShape());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "PreferenceManager2 unavailable for shape query; falling back to prefs", e);
+            return prefShape;
+        }
+    }
+
+    private void applyIconShapeUpdate(@NonNull String shapeKey) {
+        mPrefs.put(PREF_ICON_SHAPE, shapeKey);
+        if (mContext instanceof SandboxContext) {
+            // Keep live preview shape changes isolated in the sandbox ProxyPrefs so pressing
+            // Discard in Wallpaper & Style leaves the user's persisted icon shape untouched.
+            return;
+        }
+        try {
+            IconShape mappedShape = IconShape.fromAospShapeKey(shapeKey, mContext);
+            if (mappedShape != null) {
+                PreferenceManager2.getInstance(mContext).setCurrentIconShape(mappedShape);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to sync icon shape to PreferenceManager2", e);
+        }
+    }
+
+    private static Context unwrapSandboxContext(Context context) {
+        Context current = context;
+        while (current instanceof SandboxContext && current instanceof ContextWrapper wrapper) {
+            Context base = wrapper.getBaseContext();
+            if (base == null || base == current) {
+                break;
+            }
+            current = base;
+        }
+        Context appContext = current.getApplicationContext();
+        return appContext != null ? appContext : current;
     }
 
     /**

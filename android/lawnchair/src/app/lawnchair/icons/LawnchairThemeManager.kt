@@ -13,8 +13,10 @@ import com.android.launcher3.concurrent.annotations.Ui
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
+import com.android.launcher3.icons.mono.MonoIconThemeController
 import com.android.launcher3.util.DaggerSingletonTracker
 import com.android.launcher3.util.LooperExecutor
+import com.android.launcher3.util.SandboxContext
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.MainScope
@@ -85,15 +87,26 @@ constructor(
     private fun prefs1State(): String = statePrefs1.joinToString(",") { it.get().toString() }
 
     private fun parseIconStateV2(oldState: IconState?): IconState {
-        val currentAppShape: IconShape = try {
-            prefs2.iconShape.firstCached()
+        val sandboxShapeOverride: IconShape? = if (context is SandboxContext) {
+            val sandboxShapeKey = prefs.get(PREF_ICON_SHAPE)
+            if (sandboxShapeKey.isNotEmpty()) {
+                IconShape.fromAospShapeKey(sandboxShapeKey, context)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val currentAppShape: IconShape = sandboxShapeOverride ?: try {
+            prefs2.iconShape.firstCached(prefs2)
         } catch (e: Exception) {
             Log.d(TAG, "Error getting icon shape", e)
             IconShape.Circle
         }
 
         val currentFolderShape: IconShape = try {
-            prefs2.folderShape.firstCached()
+            prefs2.folderShape.firstCached(prefs2)
         } catch (e: Exception) {
             Log.d(TAG, "Error getting folder shape", e)
             IconShape.Circle
@@ -118,11 +131,18 @@ constructor(
                 PathShapeDelegate(currentFolderShape)
             }
 
+        val baseController = iconControllerFactory.createThemeController()
+        val themeController = if (baseController is MonoIconThemeController) {
+            createMonoThemeController(shouldForceThemeIcon = prefs1.forceIconMonochrome.get())
+        } else {
+            baseController
+        }
+
         return IconState(
             iconMask = combinedKey,
             folderRadius = 1f,
             shapeRadius = 1f,
-            themeController = iconControllerFactory.createThemeController(),
+            themeController = themeController,
             iconShape = appShape,
             folderShape = folderShape,
         )

@@ -145,7 +145,12 @@ constructor(
         val iconMask: String,
         val folderRadius: Float,
         val themeController: IconThemeController?,
-        val themeCode: String = themeController?.themeID ?: "no-theme",
+        val themeCode: String =
+            when {
+                themeController == null -> "no-theme"
+                themeController === FORCED_MONO_THEME_CONTROLLER -> "${themeController.themeID}-forced"
+                else -> themeController.themeID
+            },
         val iconShape: ShapeDelegate,
         val folderShape: ShapeDelegate,
         val shapeRadius: Float,
@@ -160,10 +165,14 @@ constructor(
 
     open class IconControllerFactory @Inject constructor(protected val prefs: LauncherPrefs) {
 
-        open val prefKeys: List<Item> = listOf(THEMED_ICONS)
+        open val prefKeys: List<Item> = listOf(THEMED_ICONS, FORCE_ICON_MONOCHROME)
 
         open fun createThemeController(): IconThemeController? {
-            return if (prefs.get(THEMED_ICONS)) MONO_THEME_CONTROLLER else null
+            return if (prefs.get(THEMED_ICONS)) {
+                createMonoThemeController(shouldForceThemeIcon = prefs.get(FORCE_ICON_MONOCHROME))
+            } else {
+                null
+            }
         }
     }
 
@@ -173,14 +182,25 @@ constructor(
         const val KEY_ICON_SHAPE = "icon_shape_model"
 
         const val KEY_THEMED_ICONS = "themed_icons"
+        const val KEY_FORCE_ICON_MONOCHROME = "pref_forceIconMonochrome"
         @JvmField val THEMED_ICONS = backedUpItem(KEY_THEMED_ICONS, false, EncryptionType.ENCRYPTED)
+        @JvmField
+        val FORCE_ICON_MONOCHROME =
+            backedUpItem(KEY_FORCE_ICON_MONOCHROME, false, EncryptionType.ENCRYPTED)
         @JvmField val PREF_ICON_SHAPE = backedUpItem(KEY_ICON_SHAPE, "", EncryptionType.ENCRYPTED)
 
         private const val ACTION_OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED"
         val CONFIG_ICON_MASK_RES_ID: Int =
             Resources.getSystem().getIdentifier("config_icon_mask", "string", "android")
 
-        // Use a constant to allow equality check in verifyIconState
-        private val MONO_THEME_CONTROLLER = MonoIconThemeController(shouldForceThemeIcon = true)
+        // Use cached constants to allow equality checks in verifyIconState while distinguishing
+        // whether monochrome generation is forced for icons without a native monochrome layer.
+        private val MONO_THEME_CONTROLLER = MonoIconThemeController(shouldForceThemeIcon = false)
+        private val FORCED_MONO_THEME_CONTROLLER =
+            MonoIconThemeController(shouldForceThemeIcon = true)
+
+        @JvmStatic
+        fun createMonoThemeController(shouldForceThemeIcon: Boolean): MonoIconThemeController =
+            if (shouldForceThemeIcon) FORCED_MONO_THEME_CONTROLLER else MONO_THEME_CONTROLLER
     }
 }
