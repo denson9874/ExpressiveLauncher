@@ -22,6 +22,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.graphics.PointF;
 import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.ColorInt;
 import androidx.core.graphics.ColorUtils;
@@ -237,7 +238,7 @@ final class OverviewGestureTutorialController extends SwipeUpGestureTutorialCont
             anim.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animator) {
-                    new Handler().postDelayed(
+                    new Handler(Looper.getMainLooper()).postDelayed(
                             () -> fadeOutFakeTaskView(
                                     /* toOverviewFirst= */ true,
                                     /* animatePreviousTask= */ false,

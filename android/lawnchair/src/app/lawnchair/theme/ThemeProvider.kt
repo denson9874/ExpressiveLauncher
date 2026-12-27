@@ -118,6 +118,8 @@ class ThemeProvider @Inject constructor(
         else -> getColorScheme(context.getSystemAccent(darkTheme = false), colorStyle.style)
     }
 
+    fun getColorScheme(colorInt: Int): ColorScheme = getColorScheme(colorInt, colorStyle.style)
+
     private fun getColorScheme(
         colorInt: Int,
         colorStyle: Style,

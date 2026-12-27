@@ -32,7 +32,9 @@ import app.lawnchair.util.useApplicationContext
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.util.Executors
 import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
+import java.util.concurrent.ConcurrentHashMap
 
 class FeedBridge(private val context: Context) {
 
@@ -140,14 +142,16 @@ class FeedBridge(private val context: Context) {
                 Utilities.ATLEAST_P -> {
                     val info =
                         context.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                    val signingInfo = info.signingInfo
-                    if (signingInfo!!.hasMultipleSigners()) return false
-                    return signingInfo.signingCertificateHistory.any { it.hashCode() == signatureHash }
+                    val signingInfo = info.signingInfo ?: return false
+                    if (signingInfo.hasMultipleSigners()) return false
+                    val certHistory = signingInfo.signingCertificateHistory ?: return false
+                    return certHistory.any { it.hashCode() == signatureHash }
                 }
 
                 else -> {
                     val info = context.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-                    return if (info.signatures!!.any { it.hashCode() != signatureHash }) false else info.signatures!!.isNotEmpty()
+                    val signatures = info.signatures ?: return false
+                    return if (signatures.any { it.hashCode() != signatureHash }) false else signatures.isNotEmpty()
                 }
             }
         }
@@ -169,9 +173,9 @@ class FeedBridge(private val context: Context) {
             if (signatureHash == -1 && Utilities.ATLEAST_P) {
                 val info = context.packageManager
                     .getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                val signingInfo = info.signingInfo
-                if (signingInfo!!.hasMultipleSigners()) return false
-                signingInfo.signingCertificateHistory.forEach {
+                val signingInfo = info.signingInfo ?: return false
+                if (signingInfo.hasMultipleSigners()) return false
+                signingInfo.signingCertificateHistory?.forEach {
                     val hash = Integer.toHexString(it.hashCode())
                     Log.d(TAG, "Feed provider $packageName(0x$hash) isn't whitelisted")
                 }
@@ -227,16 +231,25 @@ class FeedBridge(private val context: Context) {
             GOOGLE_APP_PACKAGE,
         )
 
-        private val whitelist = mutableMapOf<String, Long?>()
+        private val whitelist = ConcurrentHashMap<String, Long>().apply {
+            put("ua.itaysonlab.homefeeder", 0x887456edL)
+            put("launcher.libre.dev", 0x2e9dbab5L)
+            put(SmartspacerConstants.SMARTSPACER_PACKAGE_NAME, 0x15c6e36fL)
+            put("amirz.aidlbridge", 0xb662cc2fL)
+            put("com.google.android.googlequicksearchbox", 0xe3ca78d8L)
+            put("com.google.android.apps.nexuslauncher", 0xb662cc2fL)
+        }
 
         fun initializeWhitelist(context: Context) {
-            whitelist["com.saulhdev.neofeed"] = getSignatureHash(context, "com.saulhdev.neofeed")
-            whitelist["ua.itaysonlab.homefeeder"] = 0x887456ed
-            whitelist["launcher.libre.dev"] = 0x2e9dbab5
-            whitelist[SmartspacerConstants.SMARTSPACER_PACKAGE_NAME] = 0x15c6e36f
-            whitelist["amirz.aidlbridge"] = 0xb662cc2f
-            whitelist["com.google.android.googlequicksearchbox"] = 0xe3ca78d8
-            whitelist["com.google.android.apps.nexuslauncher"] = 0xb662cc2f
+            val appContext = context.applicationContext
+            Executors.UI_HELPER_EXECUTOR.execute {
+                val neoFeedHash = runCatching {
+                    getSignatureHash(appContext, "com.saulhdev.neofeed")
+                }.getOrNull()
+                if (neoFeedHash != null) {
+                    whitelist["com.saulhdev.neofeed"] = neoFeedHash
+                }
+            }
         }
 
         fun getAvailableProviders(context: Context) = context.packageManager

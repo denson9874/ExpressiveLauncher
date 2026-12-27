@@ -27,6 +27,7 @@ import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.util.ArrayMap;
 import android.widget.TextClock.ClockEventDelegate;
@@ -131,7 +132,8 @@ public class AsyncClockEventDelegate implements OnChangeListener, SafeCloseable 
      */
     void registerTimeChangeReceiver(BroadcastReceiver receiver, Handler handler) {
         synchronized (mTimeEventReceivers) {
-            mTimeEventReceivers.put(receiver, handler == null ? new Handler() : handler);
+            mTimeEventReceivers.put(receiver,
+                    handler == null ? new Handler(Looper.getMainLooper()) : handler);
         }
     }
 

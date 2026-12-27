@@ -49,7 +49,7 @@ public class LauncherClientService extends BaseClientService {
                 && !mStopped
                 && client != null
                 && !client.mDestroyed
-                && (client.mFlags & 1) != 0;
+                && client.isFeedEnabled();
     }
 
     private void cleanUp() {
