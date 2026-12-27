@@ -3031,7 +3031,7 @@ public class Launcher extends StatefulActivity<LauncherState>
             Toast.makeText(this, R.string.safemode_widget_error, Toast.LENGTH_SHORT).show();
             return false;
         } else {
-            if (com.android.launcher3.Flags.enableWidgetPickerRefactor() &&
+            if (com.android.launcher3.widgetpicker.WidgetPickerActivity.isWidgetPickerRefactorEnabled() &&
                      ComposeFacade.INSTANCE.isComposeAvailable()) {
                 Intent intent = new Intent(Intent.ACTION_PICK);
                 intent.setPackage(asContext().getPackageName());

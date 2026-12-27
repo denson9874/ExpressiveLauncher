@@ -150,7 +150,7 @@ public class QuickstepWidgetPickerActivity extends
 
         super.onCreate(savedInstanceState);
 
-        if (!Flags.enableWidgetPickerRefactor() || !ComposeFacade.INSTANCE.isComposeAvailable()) {
+        if (!isWidgetPickerRefactorEnabled() || !ComposeFacade.INSTANCE.isComposeAvailable()) {
             if (getWidgetPickerConfig().getUiSurface().equals(LOCKSCREEN_WIDGETS_HUB_UI_SURFACE)) {
                 WindowInsetsController wc = getDragLayer().getWindowInsetsController();
                 wc.hide(navigationBars() + statusBars());
@@ -365,7 +365,7 @@ public class QuickstepWidgetPickerActivity extends
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (!Flags.enableWidgetPickerRefactor() || !ComposeFacade.INSTANCE.isComposeAvailable()) {
+        if (!isWidgetPickerRefactorEnabled() || !ComposeFacade.INSTANCE.isComposeAvailable()) {
             mWidgetPickerDataProvider.destroy();
             if (mWidgetPredictionsRequester != null) {
                 mWidgetPredictionsRequester.clear();
