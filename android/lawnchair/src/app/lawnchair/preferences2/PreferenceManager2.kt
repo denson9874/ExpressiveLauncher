@@ -788,6 +788,18 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    val drawerRows = preference(
+        key = intPreferencesKey(name = "drawer_rows"),
+        defaultValue = 0,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val drawerRowsUnfolded = preference(
+        key = intPreferencesKey(name = "drawer_rows_unfolded"),
+        defaultValue = 0,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val folderColumns = idpPreference(
         key = intPreferencesKey(name = "folder_columns"),
         defaultSelector = { numFolderColumns[INDEX_DEFAULT] },

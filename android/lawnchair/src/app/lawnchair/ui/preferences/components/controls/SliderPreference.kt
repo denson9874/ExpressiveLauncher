@@ -68,6 +68,7 @@ fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    formatValue: ((Int) -> String)? = null,
 ) {
     val transformedAdapter = rememberTransformAdapter(
         adapter = adapter,
@@ -84,6 +85,7 @@ fun SliderPreference(
         showAsPercentage = showAsPercentage,
         showUnit = showUnit,
         enabled = enabled,
+        formatValue = formatValue?.let { formatter -> { value -> formatter(value.roundToInt()) } },
     )
 }
 
@@ -97,6 +99,7 @@ fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    formatValue: ((Float) -> String)? = null,
 ) {
     var adapterValue by adapter
 
@@ -112,6 +115,7 @@ fun SliderPreference(
         showAsPercentage = showAsPercentage,
         showUnit = showUnit,
         enabled = enabled,
+        formatValue = formatValue,
     )
 }
 
@@ -127,6 +131,7 @@ private fun SliderPreference(
     showAsPercentage: Boolean = false,
     showUnit: String = "",
     enabled: Boolean = true,
+    formatValue: ((Float) -> String)? = null,
 ) {
     var sliderValue by remember { mutableFloatStateOf(value) }
     var thresholdReached by remember { mutableStateOf<SliderThreshold?>(null) }
@@ -162,13 +167,15 @@ private fun SliderPreference(
                 ) {
                     val value = snapSliderValue(valueRange.start, sliderValue, step)
                     Text(
-                        text = if (showAsPercentage) {
-                            stringResource(
+                        text = when {
+                            formatValue != null -> formatValue(value)
+
+                            showAsPercentage -> stringResource(
                                 id = R.string.n_percent,
                                 (value * 100).roundToInt(),
                             ) + " $showUnit"
-                        } else {
-                            value.roundToInt().toString() + " $showUnit"
+
+                            else -> value.roundToInt().toString() + " $showUnit"
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

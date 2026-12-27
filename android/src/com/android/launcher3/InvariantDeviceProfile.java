@@ -224,7 +224,10 @@ public class InvariantDeviceProfile {
      * Number of columns in the all apps list.
      */
     public int numAllAppsColumns;
+    public int numAllAppsRows;
+    public int numUnfoldedAllAppsRows = -1;
     public int numAllAppsRowsForCellHeightCalculation;
+    public int defaultNumAllAppsRowsForCellHeightCalculation;
     public int numDatabaseAllAppsColumns;
     public @StyleRes int allAppsStyle;
 
@@ -486,6 +489,8 @@ public class InvariantDeviceProfile {
         allAppsCellSpecsTwoPanelId = closestProfile.mAllAppsCellSpecsTwoPanelId;
         numAllAppsRowsForCellHeightCalculation =
                 closestProfile.mNumAllAppsRowsForCellHeightCalculation;
+        defaultNumAllAppsRowsForCellHeightCalculation =
+                numAllAppsRowsForCellHeightCalculation;
         appListAlignedWithWorkspaceRow = closestProfile.mAllAppsAlignedWithWorkspaceRow;
         this.deviceType = displayInfo.getDeviceType();
         this.displayInfo = displayInfo;
@@ -1120,6 +1125,8 @@ public class InvariantDeviceProfile {
         public final int typeIndex;
         public final int numShownHotseatIcons;
         public final int numAllAppsColumns;
+        public final int numAllAppsRows;
+        public final int numAllAppsRowsForCellHeightCalculation;
         @XmlRes public final int hotseatSpecsId;
         @XmlRes public final int workspaceCellSpecsId;
         @XmlRes public final int workspaceSpecsId;
@@ -1132,6 +1139,9 @@ public class InvariantDeviceProfile {
             typeIndex = isLandscape ? INDEX_LANDSCAPE : INDEX_DEFAULT;
             numShownHotseatIcons = displayOption.grid.numHotseatIcons;
             numAllAppsColumns = displayOption.grid.numAllAppsColumns;
+            numAllAppsRows = 0;
+            numAllAppsRowsForCellHeightCalculation =
+                    displayOption.grid.mNumAllAppsRowsForCellHeightCalculation;
             hotseatSpecsId = displayOption.grid.mHotseatSpecsId;
             workspaceCellSpecsId = displayOption.grid.mWorkspaceCellSpecsId;
             workspaceSpecsId = displayOption.grid.mWorkspaceSpecsId;
@@ -1158,6 +1168,16 @@ public class InvariantDeviceProfile {
             numShownHotseatIcons =
                     isTwoPanels ? inv.numDatabaseHotseatIcons : inv.numShownHotseatIcons;
             numAllAppsColumns = isTwoPanels ? inv.numDatabaseAllAppsColumns : inv.numAllAppsColumns;
+            int configuredAllAppsRows = isTwoPanels && inv.numUnfoldedAllAppsRows >= 0
+                    ? inv.numUnfoldedAllAppsRows
+                    : inv.numAllAppsRows;
+            numAllAppsRows = configuredAllAppsRows;
+            int fallbackCalcRows = inv.defaultNumAllAppsRowsForCellHeightCalculation > 0
+                    ? inv.defaultNumAllAppsRowsForCellHeightCalculation
+                    : inv.numAllAppsRowsForCellHeightCalculation;
+            numAllAppsRowsForCellHeightCalculation = configuredAllAppsRows > 0
+                    ? configuredAllAppsRows
+                    : fallbackCalcRows;
             hotseatSpecsId = isTwoPanels ? inv.hotseatSpecsTwoPanelId : inv.hotseatSpecsId;
             workspaceCellSpecsId = isTwoPanels ? inv.workspaceCellSpecsTwoPanelId
                     : inv.workspaceCellSpecsId;

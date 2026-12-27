@@ -350,6 +350,7 @@ public class DeviceProfile {
     private float workspacePaddingVerticalFactor;
     private float widgetPaddingFactor;
     private float drawerPaddingTopFactor;
+    private int mAllAppsSheetTopPaddingPx;
     private PreferenceManager2 preferenceManager2 = null;
 
     /** TODO: Once we fully migrate to staged split, remove "isMultiWindowMode" */
@@ -363,8 +364,9 @@ public class DeviceProfile {
         mTextFactors = DeviceProfileOverrides.INSTANCE.get(context).getTextFactors();
 
         preferenceManager2 = PreferenceManager2.INSTANCE.get(context);
-        allAppsCellHeightMultiplier = PreferenceCacheExtensionsKt
-                .firstCached(preferenceManager2.getDrawerCellHeightFactor());
+        allAppsCellHeightMultiplier = Utilities.boundToRange(PreferenceCacheExtensionsKt
+                .firstCached(preferenceManager2.getDrawerCellHeightFactor(), preferenceManager2),
+                0.3f, 1.5f);
         // Lawnchair: clamp the user padding factors to their slider ranges so a restored or
         // manually edited preference can't feed out-of-range values into the layout math.
         workspacePaddingHorizontalFactor = Utilities.boundToRange(PreferenceCacheExtensionsKt
@@ -643,7 +645,7 @@ public class DeviceProfile {
                                        + mResponsiveWorkspaceHeightSpec.getGutterPx());
             }
             mResponsiveAllAppsHeightSpec = allAppsSpecs.getCalculatedSpec(responsiveAspectRatio,
-                    DimensionType.HEIGHT, inv.numAllAppsRowsForCellHeightCalculation,
+                    DimensionType.HEIGHT, displayOptionSpec.numAllAppsRowsForCellHeightCalculation,
                     mDeviceProperties.getHeightPx() - allAppsTopPadding, mResponsiveWorkspaceHeightSpec);
 
             ResponsiveSpecsProvider folderSpecs = ResponsiveSpecsProvider.create(
@@ -665,6 +667,7 @@ public class DeviceProfile {
                     mResponsiveAllAppsHeightSpec.getAvailableSpace(),
                     mResponsiveWorkspaceCellSpec);
         }
+        mAllAppsSheetTopPaddingPx = allAppsTopPadding;
 
         desiredWorkspaceHorizontalMarginPx = getHorizontalMarginPx(inv, res);
         // Lawnchair: scale the horizontal workspace margin at the source so the cell layout
@@ -1349,20 +1352,38 @@ public class DeviceProfile {
         }
 
         // All apps
+        final Resources allAppsRes = context.getResources();
+        final boolean isAllAppsOnSheet = shouldShowAllAppsOnSheet();
+        final boolean hideDrawerSearchBar = PreferenceCacheExtensionsKt
+                .firstCached(preferenceManager2.getHideAppDrawerSearchBar(), preferenceManager2);
+        final int allAppsRowsAvailableHeightPx = computeAllAppsRowsAvailableHeightPx(
+                mDeviceProperties.getHeightPx(),
+                mInsets.top,
+                mAllAppsSheetTopPaddingPx,
+                iconSizePx,
+                drawerPaddingTopFactor,
+                isAllAppsOnSheet,
+                allAppsRes.getDimensionPixelSize(R.dimen.bottom_sheet_handle_area_height),
+                hideDrawerSearchBar,
+                allAppsRes.getDimensionPixelSize(R.dimen.all_apps_header_top_margin),
+                mInsets.bottom);
         if (mIsResponsiveGrid) {
             mAllAppsProfile = AllAppsProfile.Factory.createAllAppsWithResponsive(
                     mResponsiveAllAppsCellSpec,
                     mResponsiveAllAppsWidthSpec,
                     mResponsiveAllAppsHeightSpec,
                     mIconSizeSteps,
-                    isVerticalBarLayout()
+                    isVerticalBarLayout(),
+                    allAppsRowsAvailableHeightPx,
+                    mDisplayOptionSpec.numAllAppsRows,
+                    allAppsCellHeightMultiplier
             );
             updateAllAppsWithResponsiveMeasures();
         } else {
             // LC: All apps should use scale 1.0, not workspace scale.
             // This ensures drawer icons are independent of workspace layout scaling.
             mAllAppsProfile = AllAppsProfile.Factory.createAllAppsProfile(
-                    context.getResources(),
+                    allAppsRes,
                     inv,
                     mMetrics,
                     mIsScalableGrid,
@@ -1370,7 +1391,9 @@ public class DeviceProfile {
                     1f, // See comment above
                     iconSizePx,
                     mIconDrawablePaddingOriginalPx,
-                    allAppsCellHeightMultiplier
+                    allAppsCellHeightMultiplier,
+                    allAppsRowsAvailableHeightPx,
+                    mDisplayOptionSpec.numAllAppsRows
             );
         }
         updateAllAppsContainerWidth();
@@ -1462,6 +1485,35 @@ public class DeviceProfile {
     /** Whether All Apps should be presented on a bottom sheet. */
     public boolean shouldShowAllAppsOnSheet() {
         return mDeviceProperties.isTablet() || Flags.allAppsSheetForHandheld();
+    }
+
+    @VisibleForTesting
+    public static int computeAllAppsRowsAvailableHeightPx(
+            int totalHeightPx,
+            int topInsetPx,
+            int sheetTopPaddingPx,
+            int iconSizePx,
+            float drawerPaddingTopFactor,
+            boolean isSheet,
+            int sheetHandleAreaHeightPx,
+            boolean hideSearchBar,
+            int searchHeaderTopMarginPx,
+            int bottomInsetPx) {
+        int safeTopInsetPx = Math.max(0, topInsetPx);
+        int topClearancePx = isSheet
+                ? Math.max(safeTopInsetPx, Math.max(0, sheetTopPaddingPx))
+                : safeTopInsetPx;
+        int userExtraTopPaddingPx = Math.max(0,
+                Math.round(iconSizePx * (drawerPaddingTopFactor - 1f)));
+        int handleHeightPx = isSheet ? Math.max(0, sheetHandleAreaHeightPx) : 0;
+        int searchHeaderPx = hideSearchBar ? 0 : Math.max(0, searchHeaderTopMarginPx);
+        int bottomClearancePx = Math.max(0, bottomInsetPx);
+        return Math.max(0, totalHeightPx
+                - topClearancePx
+                - userExtraTopPaddingPx
+                - handleHeightPx
+                - searchHeaderPx
+                - bottomClearancePx);
     }
 
     private void setupAllAppsStyle(Context context) {

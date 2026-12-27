@@ -1060,7 +1060,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     }
 
     private boolean isAppDrawerSearchBarHidden() {
-        return PreferenceCacheExtensionsKt.firstCached(pref2.getHideAppDrawerSearchBar());
+        return PreferenceCacheExtensionsKt.firstCached(pref2.getHideAppDrawerSearchBar(), pref2);
     }
 
     private void layoutBelowSearchContainer(View v, boolean includeTabsMargin) {
@@ -1395,6 +1395,28 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
     @Override
     public void onDropCompleted(View target, DragObject d, boolean success) {}
 
+    @VisibleForTesting
+    public static int computeHandheldSafeTopPadding(
+            int baseTopPaddingPx,
+            int statusBarTopInsetPx,
+            boolean isSheet,
+            boolean isSearchBarHidden,
+            boolean isFloatingSearchBar,
+            int floatingExtraPx) {
+        int safeBasePx = Math.max(0, baseTopPaddingPx);
+        int safeInsetPx = Math.max(0, statusBarTopInsetPx);
+        if (isSheet) {
+            return Math.max(safeInsetPx, safeBasePx);
+        }
+        if (isSearchBarHidden) {
+            return safeInsetPx + safeBasePx;
+        }
+        if (isFloatingSearchBar) {
+            return safeInsetPx + Math.max(0, floatingExtraPx) + safeBasePx;
+        }
+        return safeBasePx;
+    }
+
     @Override
     public void setInsets(Rect insets) {
         mInsets.set(insets);
@@ -1412,12 +1434,23 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
         setLayoutParams(mlp);
 
-        if (!grid.isVerticalBarLayout() || FeatureFlags.enableResponsiveWorkspace()) {
-            int topPadding = grid.allAppsPadding.top;
-            if (isSearchBarFloating() && !grid.shouldShowAllAppsOnSheet()) {
-                topPadding += getResources().getDimensionPixelSize(
-                        R.dimen.all_apps_additional_top_padding_floating_search);
-            }
+        boolean searchBarHidden = isAppDrawerSearchBarHidden();
+        if (!grid.isVerticalBarLayout()
+                || FeatureFlags.enableResponsiveWorkspace()
+                || searchBarHidden) {
+            boolean floatingSearch = isSearchBarFloating();
+            boolean isSheet = grid.shouldShowAllAppsOnSheet();
+            int floatingExtraPx = floatingSearch && !isSheet
+                    ? getResources().getDimensionPixelSize(
+                            R.dimen.all_apps_additional_top_padding_floating_search)
+                    : 0;
+            int topPadding = computeHandheldSafeTopPadding(
+                    grid.allAppsPadding.top,
+                    insets.top,
+                    isSheet,
+                    searchBarHidden,
+                    floatingSearch,
+                    floatingExtraPx);
             setPadding(grid.allAppsLeftRightMargin, topPadding, grid.allAppsLeftRightMargin, 0);
         }
         InsettableFrameLayout.dispatchInsets(this, insets);

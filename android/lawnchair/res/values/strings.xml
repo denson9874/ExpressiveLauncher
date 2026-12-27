@@ -982,6 +982,8 @@
     <string name="pref_all_apps_category_chips_description">Show Material 3 category filter chips at the top of the app drawer</string>
 
     <string name="app_drawer_columns">App drawer columns</string>
+    <string name="app_drawer_rows">App drawer rows</string>
+    <string name="app_drawer_rows_auto">Auto</string>
     <string name="row_height_label">Row height</string>
     <string name="app_drawer_haptic_feedback_label">Haptic feedback</string>
     <string name="app_drawer_indent_label">Horizontal padding</string>

@@ -140,6 +140,10 @@ class DeviceProfileOverrides @Inject constructor(
         val foldableShownHotseatIcons: Int = -1,
         val foldableDatabaseHotseatIcons: Int = -1,
         val foldableDatabaseAllAppsColumns: Int = -1,
+
+        // App drawer rows override (0 = Auto/XML default, 4..10 = explicit rows)
+        val numAllAppsRows: Int = 0,
+        val foldableUnfoldedAllAppsRows: Int = -1,
     ) {
         constructor(
             prefs: PreferenceManager,
@@ -179,9 +183,15 @@ class DeviceProfileOverrides @Inject constructor(
                 -1
             },
             foldableDatabaseAllAppsColumns = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
-                val folded = prefs2.drawerColumns.firstCached(gridOption = defaultGrid)
-                val unfolded = prefs2.drawerColumnsUnfolded.firstCached(gridOption = defaultGrid)
+                val folded = prefs2.drawerColumns.firstCached(gridOption = defaultGrid, prefs2 = prefs2)
+                val unfolded = prefs2.drawerColumnsUnfolded.firstCached(gridOption = defaultGrid, prefs2 = prefs2)
                 folded.coerceAtLeast(unfolded)
+            } else {
+                -1
+            },
+            numAllAppsRows = normalizeDrawerRows(prefs2.drawerRows.firstCached(prefs2)),
+            foldableUnfoldedAllAppsRows = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
+                normalizeDrawerRows(prefs2.drawerRowsUnfolded.firstCached(prefs2))
             } else {
                 -1
             },
@@ -191,6 +201,19 @@ class DeviceProfileOverrides @Inject constructor(
             // apply grid size
             idp.numAllAppsColumns = numAllAppsColumns
             idp.numDatabaseAllAppsColumns = numAllAppsColumns
+            val normalizedRows = normalizeDrawerRows(numAllAppsRows)
+            idp.numAllAppsRows = normalizedRows
+            idp.numUnfoldedAllAppsRows = if (foldableUnfoldedAllAppsRows >= 0) {
+                normalizeDrawerRows(foldableUnfoldedAllAppsRows)
+            } else {
+                -1
+            }
+            if (normalizedRows > 0) {
+                idp.numAllAppsRowsForCellHeightCalculation = normalizedRows
+            } else if (idp.defaultNumAllAppsRowsForCellHeightCalculation > 0) {
+                idp.numAllAppsRowsForCellHeightCalculation =
+                    idp.defaultNumAllAppsRowsForCellHeightCalculation
+            }
             idp.numFolderRows[INDEX_DEFAULT] = numFolderRows
             idp.numFolderColumns[INDEX_DEFAULT] = numFolderColumns
 
@@ -264,6 +287,8 @@ class DeviceProfileOverrides @Inject constructor(
     companion object {
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getDPO)
+
+        internal fun normalizeDrawerRows(rows: Int): Int = if (rows <= 0) 0 else rows.coerceIn(4, 10)
 
         private fun unwrapSandboxContext(context: Context): Context {
             var current = context

@@ -32,6 +32,7 @@ import com.android.launcher3.util.CellContentDimensions
 import com.android.launcher3.util.IconSizeSteps
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 data class AllAppsProfile(
     val borderSpacePx: Point,
@@ -53,6 +54,32 @@ data class AllAppsProfile(
 
     companion object Factory {
 
+        @JvmStatic
+        fun applyCellHeightOverrides(
+            baseCellHeightPx: Int,
+            cellContentHeightPx: Int,
+            availableHeightPx: Int,
+            targetRows: Int,
+            cellHeightMultiplier: Float,
+        ): Int {
+            val rowBaseHeightPx = if (targetRows > 0 && availableHeightPx > 0) {
+                availableHeightPx / targetRows
+            } else {
+                baseCellHeightPx
+            }
+            val safeMultiplier = if (cellHeightMultiplier.isFinite() && cellHeightMultiplier > 0f) {
+                cellHeightMultiplier
+            } else {
+                1f
+            }
+            val scaledHeightPx = if (safeMultiplier == 1f) {
+                rowBaseHeightPx
+            } else {
+                (rowBaseHeightPx * safeMultiplier).roundToInt()
+            }
+            return max(cellContentHeightPx, scaledHeightPx)
+        }
+
         private fun calculateAllAppsBorderSpacePx(
             inv: InvariantDeviceProfile,
             metric: DisplayMetrics,
@@ -64,6 +91,7 @@ data class AllAppsProfile(
                 pxFromDp(inv.allAppsBorderSpaces[typeIndex].y, metric, scale),
             )
 
+        @JvmOverloads
         fun createAllAppsProfileScalableGrid(
             inv: InvariantDeviceProfile,
             metric: DisplayMetrics,
@@ -72,10 +100,12 @@ data class AllAppsProfile(
             iconSizePx: Int,
             iconDrawablePaddingOriginalPx: Int,
             cellHeightMultiplier: Float = 1f,
+            availableHeightPx: Int = 0,
+            targetRows: Int = 0,
         ): AllAppsProfile {
             val allAppsBorderSpacePx = calculateAllAppsBorderSpacePx(inv, metric, typeIndex, scale)
-            var allAppsCellHeightPx =
-                (pxFromDp(inv.allAppsCellSize[typeIndex].y, metric, cellHeightMultiplier) + allAppsBorderSpacePx.y)
+            val rawCellHeightPx =
+                pxFromDp(inv.allAppsCellSize[typeIndex].y, metric) + allAppsBorderSpacePx.y
             var allAppsIconSizePx = pxFromDp(inv.allAppsIconSize[typeIndex], metric)
             val allAppsIconTextSizePx =
                 pxFromSp(inv.allAppsIconTextSize[typeIndex], metric).toFloat()
@@ -112,10 +142,13 @@ data class AllAppsProfile(
                 (allAppsIconSizePx +
                     Utilities.calculateTextHeight(allAppsIconTextSizePx) +
                     allAppsBorderSpacePx.y)
-            if (allAppsCellHeightPx < cellContentHeight) {
-                // Increase allAppsCellHeight to fit its content.
-                allAppsCellHeightPx = cellContentHeight
-            }
+            val allAppsCellHeightPx = applyCellHeightOverrides(
+                baseCellHeightPx = max(rawCellHeightPx, cellContentHeight),
+                cellContentHeightPx = cellContentHeight,
+                availableHeightPx = availableHeightPx,
+                targetRows = targetRows,
+                cellHeightMultiplier = cellHeightMultiplier,
+            )
 
             return AllAppsProfile(
                 borderSpacePx = allAppsBorderSpacePx,
@@ -128,6 +161,7 @@ data class AllAppsProfile(
             )
         }
 
+        @JvmOverloads
         fun createAllAppsProfileNonScalable(
             res: Resources,
             inv: InvariantDeviceProfile,
@@ -135,33 +169,50 @@ data class AllAppsProfile(
             typeIndex: Int,
             scale: Float,
             cellHeightMultiplier: Float = 1f,
+            availableHeightPx: Int = 0,
+            targetRows: Int = 0,
         ): AllAppsProfile {
             val allAppsBorderSpacePx = calculateAllAppsBorderSpacePx(inv, metric, typeIndex, scale)
             val allAppsIconSizePx = max(1, pxFromDp(inv.allAppsIconSize[typeIndex], metric, scale))
             val allAppsIconDrawablePaddingPx =
                 res.getDimensionPixelSize(R.dimen.all_apps_icon_drawable_padding)
+            val allAppsIconTextSizePx =
+                (pxFromSp(inv.allAppsIconTextSize[typeIndex], metric).toFloat() * scale)
+                    .toInt()
+                    .toFloat()
+            val rawCellHeightPx =
+                pxFromDp(inv.allAppsCellSize.get(typeIndex).y, metric) + allAppsBorderSpacePx.y
+            val cellContentHeight =
+                allAppsIconSizePx +
+                    allAppsIconDrawablePaddingPx +
+                    Utilities.calculateTextHeight(allAppsIconTextSizePx)
             return AllAppsProfile(
                 borderSpacePx = allAppsBorderSpacePx,
-                cellHeightPx =
-                    (pxFromDp(inv.allAppsCellSize.get(typeIndex).y, metric, cellHeightMultiplier) +
-                        allAppsBorderSpacePx.y),
+                cellHeightPx = applyCellHeightOverrides(
+                    baseCellHeightPx = max(rawCellHeightPx, cellContentHeight),
+                    cellContentHeightPx = cellContentHeight,
+                    availableHeightPx = availableHeightPx,
+                    targetRows = targetRows,
+                    cellHeightMultiplier = cellHeightMultiplier,
+                ),
                 iconSizePx = allAppsIconSizePx,
-                iconTextSizePx =
-                    (pxFromSp(inv.allAppsIconTextSize[typeIndex], metric).toFloat() * scale)
-                        .toInt()
-                        .toFloat(),
+                iconTextSizePx = allAppsIconTextSizePx,
                 iconDrawablePaddingPx = allAppsIconDrawablePaddingPx,
                 maxAllAppsTextLineCount = 1,
                 cellWidthPx = allAppsIconSizePx + (2 * allAppsIconDrawablePaddingPx),
             )
         }
 
+        @JvmOverloads
         fun createAllAppsWithResponsive(
             responsiveAllAppsCellSpec: CalculatedCellSpec,
             responsiveAllAppsWidthSpec: CalculatedResponsiveSpec,
             responsiveAllAppsHeightSpec: CalculatedResponsiveSpec,
             iconSizeSteps: IconSizeSteps,
             isVerticalBarLayout: Boolean,
+            availableHeightPx: Int = responsiveAllAppsHeightSpec.availableSpace,
+            targetRows: Int = 0,
+            cellHeightMultiplier: Float = 1f,
         ): AllAppsProfile {
             var allAppsIconSizePx = responsiveAllAppsCellSpec.iconSize
             var allAppsIconTextSizePx: Float = responsiveAllAppsCellSpec.iconTextSize.toFloat()
@@ -173,7 +224,11 @@ data class AllAppsProfile(
             var maxAllAppsTextLineCount = responsiveAllAppsCellSpec.iconTextMaxLineCount
             val allAppsBorderSpacePx =
                 Point(responsiveAllAppsWidthSpec.gutterPx, responsiveAllAppsHeightSpec.gutterPx)
-            var allAppsCellHeightPx = responsiveAllAppsHeightSpec.cellSizePx
+            var allAppsCellHeightPx = if (targetRows > 0 && availableHeightPx > 0) {
+                max(0, (availableHeightPx / targetRows) - responsiveAllAppsHeightSpec.gutterPx)
+            } else {
+                responsiveAllAppsHeightSpec.cellSizePx
+            }
             var allAppsCellWidthPx = responsiveAllAppsWidthSpec.cellSizePx
 
             // Reduce the size of the app icon if it doesn't fit
@@ -217,9 +272,21 @@ data class AllAppsProfile(
                     cellWidthPx = allAppsCellWidthPx,
                 )
 
-            return when {
+            val baseProfile = when {
                 isVerticalBarLayout -> autoResizeAllAppsCells(allAppsProfile)
                 else -> allAppsProfile
+            }
+            val overriddenHeightPx = applyCellHeightOverrides(
+                baseCellHeightPx = baseProfile.cellHeightPx,
+                cellContentHeightPx = cellContentDimensions.getCellContentHeight(),
+                availableHeightPx = availableHeightPx,
+                targetRows = targetRows,
+                cellHeightMultiplier = cellHeightMultiplier,
+            )
+            return if (overriddenHeightPx == baseProfile.cellHeightPx) {
+                baseProfile
+            } else {
+                baseProfile.copy(cellHeightPx = overriddenHeightPx)
             }
         }
 
@@ -237,6 +304,7 @@ data class AllAppsProfile(
             )
         }
 
+        @JvmOverloads
         fun createAllAppsProfile(
             res: Resources,
             inv: InvariantDeviceProfile,
@@ -247,6 +315,8 @@ data class AllAppsProfile(
             iconSizePx: Int,
             iconDrawablePaddingOriginalPx: Int,
             cellHeightMultiplier: Float = 1f,
+            availableHeightPx: Int = 0,
+            targetRows: Int = 0,
         ) =
             when {
                 isScalableGrid -> {
@@ -258,13 +328,21 @@ data class AllAppsProfile(
                         iconSizePx = iconSizePx,
                         iconDrawablePaddingOriginalPx = iconDrawablePaddingOriginalPx,
                         cellHeightMultiplier = cellHeightMultiplier,
+                        availableHeightPx = availableHeightPx,
+                        targetRows = targetRows,
                     )
                 }
 
                 else -> {
                     createAllAppsProfileNonScalable(
-                        res, inv, metric, typeIndex, scale,
+                        res = res,
+                        inv = inv,
+                        metric = metric,
+                        typeIndex = typeIndex,
+                        scale = scale,
                         cellHeightMultiplier = cellHeightMultiplier,
+                        availableHeightPx = availableHeightPx,
+                        targetRows = targetRows,
                     )
                 }
             }
