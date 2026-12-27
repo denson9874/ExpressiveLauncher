@@ -84,7 +84,7 @@ class NovaBackupConverter(
         val iconPackLabel: String?,
     )
 
-    private data class NovaConfig(
+    internal data class NovaConfig(
         val columns: Int?,
         val rows: Int?,
         val dockCols: Int?,
@@ -203,9 +203,26 @@ class NovaBackupConverter(
         }.commit()
     }
 
-    private fun parseNovaConfig(xmlFile: File): NovaConfig {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile)
-        val root = doc.documentElement
+    internal fun parseNovaConfig(xmlFile: File): NovaConfig {
+        val rawXml = xmlFile.readText(Charsets.UTF_8)
+        if (rawXml.contains("<!DOCTYPE", ignoreCase = true) ||
+            rawXml.contains("<!ENTITY", ignoreCase = true)
+        ) {
+            throw org.xml.sax.SAXException("DOCTYPE/ENTITY declarations are disallowed in Nova backup config")
+        }
+        val factory = LawnchairBackup.configureSecureDocumentBuilderFactory(
+            DocumentBuilderFactory.newInstance(),
+        )
+        val builder = factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ ->
+                throw org.xml.sax.SAXException("External entities are disallowed")
+            }
+        }
+        val doc = xmlFile.inputStream().use { builder.parse(it) }
+        if (doc.doctype != null) {
+            throw org.xml.sax.SAXException("DOCTYPE declarations are disallowed in Nova backup config")
+        }
+        val root = doc.documentElement ?: return NovaConfig(null, null, null, null)
         var columns: Int? = null
         var rows: Int? = null
         var dockCols: Int? = null

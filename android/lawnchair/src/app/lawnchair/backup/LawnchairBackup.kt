@@ -581,7 +581,7 @@ class LawnchairBackup(
             return result
         }
 
-        private fun configureSecureDocumentBuilderFactory(
+        internal fun configureSecureDocumentBuilderFactory(
             factory: DocumentBuilderFactory,
         ): DocumentBuilderFactory = factory.apply {
             setFeatureSafely(XMLConstants.FEATURE_SECURE_PROCESSING, true)
