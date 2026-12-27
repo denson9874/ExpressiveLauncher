@@ -242,6 +242,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
     private boolean mIsUserSetupComplete;
     private boolean mIsNavBarForceVisible;
     private boolean mIsNavBarKidsMode;
+    private boolean mIsNavbarHintEnabled;
 
     private boolean mIsDestroyed = false;
     private boolean mAddedWindow = false;
@@ -509,6 +510,8 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         mIsNavBarKidsMode = settingsCache.getValue(
                 Settings.Secure.getUriFor(Settings.Secure.NAV_BAR_KIDS_MODE), 0);
         mIsNavBarForceVisible = mIsNavBarKidsMode;
+        mIsNavbarHintEnabled = settingsCache.getValue(
+                TaskbarManagerImpl.NAVIGATION_BAR_HINT_URI);
     }
 
     /** Called when the visibility of the bubble bar changed. */
@@ -1361,6 +1364,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
         Resources resources = getResources();
 
         if (isPhoneMode()) {
+            if (isGestureNav() && !mIsNavbarHintEnabled) {
+                return 0;
+            }
             return isThreeButtonNav() ?
                     resources.getDimensionPixelSize(R.dimen.taskbar_phone_size) :
                     resources.getDimensionPixelSize(R.dimen.taskbar_stashed_size);

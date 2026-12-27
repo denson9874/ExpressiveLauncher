@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expressive_feed_title">Google Discover</string>
+    <string name="expressive_feed_show">Показывать Google Discover</string>
+    <string name="expressive_feed_other_feeds">Другие ленты</string>
+    <string name="expressive_feed_show_selected">Показывать выбранную ленту</string>
+    <string name="expressive_feed_swipe_right">Смахните вправо на первой странице главного экрана, чтобы открыть Discover.</string>
+    <string name="expressive_feed_swipe_left">Смахните влево на первой странице главного экрана, чтобы открыть Discover.</string>
+    <string name="expressive_feed_setup">Настроить Google Discover</string>
+    <string name="expressive_feed_setup_description">Установите встроенный фоновый компонент, чтобы открыть Discover внутри Expressive. Отдельное приложение ленты не требуется.</string>
+    <string name="expressive_feed_update">Обновить компонент Discover</string>
+    <string name="expressive_feed_update_description">В эту версию Expressive включён обновлённый фоновый компонент.</string>
+    <string name="expressive_feed_preparing">Подготовка Google Discover…</string>
+    <string name="expressive_feed_checking">Проверка Google Discover…</string>
+    <string name="expressive_feed_google_install">Установить приложение Google</string>
+    <string name="expressive_feed_google_description">Лента Discover предоставляется приложением Google. Установите или включите его, затем вернитесь сюда для завершения настройки.</string>
+    <string name="expressive_feed_google_enable">Включить приложение Google</string>
+    <string name="expressive_feed_support_enable">Включить компонент Discover</string>
+    <string name="expressive_feed_support_disabled">Фоновый компонент отключён. Включите его в сведениях о приложении, чтобы использовать Discover.</string>
+    <string name="expressive_feed_support_attention">Проверить компонент Discover</string>
+    <string name="expressive_feed_support_incompatible">Установленный компонент относится к другой версии Expressive. Удалите его в сведениях о приложении, затем вернитесь сюда и настройте снова.</string>
+    <string name="expressive_feed_support_unavailable">Компонент Discover установлен, но недоступен. Проверьте, включён ли он в сведениях о приложении.</string>
+    <string name="expressive_feed_setup_unavailable">Настройка Discover недоступна в этой сборке.</string>
+    <string name="expressive_feed_retry">Повторить настройку</string>
+    <string name="expressive_feed_setup_failed">Не удалось настроить Google Discover. Попробуйте снова — текущие настройки главного экрана сохранены.</string>
+    <string name="expressive_feed_permission_needed">Разрешите Expressive установку приложений для завершения настройки Discover. Вы сможете повторить попытку, когда будете готовы.</string>
+    <string name="expressive_feed_setup_cancelled">Настройка не завершена. Вы можете попробовать снова в любое время.</string>
+</resources>

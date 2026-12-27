@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="expressive_feed_title">Google Discover</string>
+    <string name="expressive_feed_show">Google Discover 표시</string>
+    <string name="expressive_feed_other_feeds">기타 피드</string>
+    <string name="expressive_feed_show_selected">선택한 피드 표시</string>
+    <string name="expressive_feed_swipe_right">첫 번째 홈 화면에서 오른쪽으로 스와이프하여 Discover를 엽니다.</string>
+    <string name="expressive_feed_swipe_left">첫 번째 홈 화면에서 왼쪽으로 스와이프하여 Discover를 엽니다.</string>
+    <string name="expressive_feed_setup">Google Discover 설정</string>
+    <string name="expressive_feed_setup_description">Expressive에서 Discover를 보려면 포함된 백그라운드 지원 구성 요소를 설치하세요. 별도의 피드 앱을 열 필요가 없습니다.</string>
+    <string name="expressive_feed_update">Discover 지원 업데이트</string>
+    <string name="expressive_feed_update_description">이 버전의 Expressive에는 업데이트된 백그라운드 구성 요소가 포함되어 있습니다.</string>
+    <string name="expressive_feed_preparing">Google Discover 준비 중…</string>
+    <string name="expressive_feed_checking">Google Discover 확인 중…</string>
+    <string name="expressive_feed_google_install">Google 앱 설치</string>
+    <string name="expressive_feed_google_description">Discover는 Google 앱에서 제공됩니다. 앱을 설치하거나 사용 설정한 뒤 여기로 돌아와 설정을 완료하세요.</string>
+    <string name="expressive_feed_google_enable">Google 앱 사용 설정</string>
+    <string name="expressive_feed_support_enable">Discover 지원 사용 설정</string>
+    <string name="expressive_feed_support_disabled">백그라운드 지원 구성 요소가 사용 중지되어 있습니다. Discover를 사용하려면 앱 정보에서 사용 설정하세요.</string>
+    <string name="expressive_feed_support_attention">Discover 지원 확인</string>
+    <string name="expressive_feed_support_incompatible">설치된 지원 구성 요소가 다른 버전의 Expressive용입니다. 앱 정보에서 제거한 뒤 여기로 돌아와 다시 설정하세요.</string>
+    <string name="expressive_feed_support_unavailable">Discover 지원 구성 요소가 설치되어 있지만 사용할 수 없습니다. 앱 정보에서 사용 설정되어 있는지 확인하세요.</string>
+    <string name="expressive_feed_setup_unavailable">이 빌드에서는 Discover 설정을 사용할 수 없습니다.</string>
+    <string name="expressive_feed_retry">설정 다시 시도</string>
+    <string name="expressive_feed_setup_failed">Google Discover를 설정하지 못했습니다. 다시 시도해 주세요. 현재 홈 설정은 유지됩니다.</string>
+    <string name="expressive_feed_permission_needed">Discover 설정을 완료하려면 Expressive의 앱 설치 권한을 허용하세요. 준비되면 다시 시도할 수 있습니다.</string>
+    <string name="expressive_feed_setup_cancelled">설정이 완료되지 않았습니다. 원할 때 언제든 다시 시도할 수 있습니다.</string>
+</resources>

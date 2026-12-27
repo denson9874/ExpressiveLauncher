@@ -3,5 +3,38 @@ api_token_env: CROWDIN_PERSONAL_TOKEN
 files:
   - source: /android/lawnchair/res/values/strings.xml
     translation: /android/lawnchair/res/values-%android_code%/%original_file_name%
+    languages_mapping:
+      android_code:
+        ru: ru
+        ko: ko
+        fr: fr
+  - source: /android/lawnchair/res/values/expressive_feed.xml
+    translation: /android/lawnchair/res/values-%android_code%/%original_file_name%
+    languages_mapping:
+      android_code:
+        ru: ru
+        ko: ko
+        fr: fr
+  - source: /android/res/values/strings.xml
+    translation: /android/res/values-%android_code%/%original_file_name%
+    languages_mapping:
+      android_code:
+        ru: ru
+        ko: ko
+        fr: fr
+  - source: /android/quickstep/res/values/strings.xml
+    translation: /android/quickstep/res/values-%android_code%/%original_file_name%
+    languages_mapping:
+      android_code:
+        ru: ru
+        ko: ko
+        fr: fr
+  - source: /android/modules/widgetpicker/res/values/strings.xml
+    translation: /android/modules/widgetpicker/res/values-%android_code%/%original_file_name%
+    languages_mapping:
+      android_code:
+        ru: ru
+        ko: ko
+        fr: fr
   - source: /fastlane/metadata/android/en-US/*.txt
     translation: /fastlane/metadata/android/%locale%/%original_file_name%

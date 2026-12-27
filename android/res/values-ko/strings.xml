@@ -226,4 +226,7 @@
     <string name="four_sided_cookie_shape_title" msgid="3275212586290522151">"4면 쿠키"</string>
     <string name="seven_sided_cookie_shape_title" msgid="4862560582029671668">"7면 쿠키"</string>
     <string name="arch_shape_title" msgid="2213843822192871318">"아치"</string>
+    <string name="private_space_app_store_unavailable">"지금은 비공개 스페이스 앱 스토어를 사용할 수 없습니다"</string>
+    <string name="widget_picker_create">"만들기"</string>
+    <string name="widget_picker_create_description">"새 위젯 만들기"</string>
 </resources>

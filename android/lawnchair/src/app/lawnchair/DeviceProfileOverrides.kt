@@ -16,6 +16,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SandboxContext
+import com.patrykmichalik.opto.core.setBlocking
 import javax.inject.Inject
 
 @LauncherAppSingleton
@@ -25,6 +26,9 @@ class DeviceProfileOverrides @Inject constructor(
     private val rootContext: Context = unwrapSandboxContext(context)
     private val prefs by lazy { PreferenceManager.getInstance(context) }
     private val preferenceManager2 by lazy { PreferenceManager2.getInstance(rootContext) }
+
+    @Volatile
+    private var previewShowHomeLabelsOverride: Boolean? = null
 
     private val predefinedGrids by lazy {
         InvariantDeviceProfile.parseAllGridOptions(context)
@@ -73,7 +77,28 @@ class DeviceProfileOverrides @Inject constructor(
         previewOverrides = previewOverrides ?: PreviewOverrides(),
     )
 
-    fun getTextFactors() = TextFactors(preferenceManager2)
+    fun isWorkspaceIconLabelsEnabled(): Boolean = previewShowHomeLabelsOverride
+        ?: preferenceManager2.showIconLabelsOnHomeScreen.firstCached(preferenceManager2)
+
+    fun setPreviewShowHomeLabelsOverride(enabled: Boolean?) {
+        previewShowHomeLabelsOverride = enabled
+    }
+
+    fun setWorkspaceIconLabelsEnabled(enabled: Boolean) {
+        if (context is SandboxContext) {
+            previewShowHomeLabelsOverride = enabled
+            InvariantDeviceProfile.INSTANCE.get(context).onPreferencesChanged(context)
+        } else {
+            previewShowHomeLabelsOverride = null
+            preferenceManager2.showIconLabelsOnHomeScreen.setBlocking(enabled)
+            preferenceManager2.refreshCachedPreferences()
+        }
+    }
+
+    fun getTextFactors() = TextFactors(
+        prefs2 = preferenceManager2,
+        showHomeLabelsOverride = previewShowHomeLabelsOverride,
+    )
     override fun close() {
         // Parsed grid definitions are immutable and require no explicit release.
     }
@@ -211,13 +236,15 @@ class DeviceProfileOverrides @Inject constructor(
     ) {
         constructor(
             prefs2: PreferenceManager2,
+            showHomeLabelsOverride: Boolean? = null,
         ) : this(
-            enableIconText = prefs2.showIconLabelsOnHomeScreen.firstCached(),
-            iconTextSizeFactor = prefs2.homeIconLabelSizeFactor.firstCached(),
-            enableIconTextFolder = prefs2.showIconLabelsOnHomeScreenFolder.firstCached(),
-            iconFolderTextSizeFactor = prefs2.homeIconLabelFolderSizeFactor.firstCached(),
-            enableAllAppsIconText = prefs2.showIconLabelsInDrawer.firstCached(),
-            allAppsIconTextSizeFactor = prefs2.drawerIconLabelSizeFactor.firstCached(),
+            enableIconText = showHomeLabelsOverride
+                ?: prefs2.showIconLabelsOnHomeScreen.firstCached(prefs2),
+            iconTextSizeFactor = prefs2.homeIconLabelSizeFactor.firstCached(prefs2),
+            enableIconTextFolder = prefs2.showIconLabelsOnHomeScreenFolder.firstCached(prefs2),
+            iconFolderTextSizeFactor = prefs2.homeIconLabelFolderSizeFactor.firstCached(prefs2),
+            enableAllAppsIconText = prefs2.showIconLabelsInDrawer.firstCached(prefs2),
+            allAppsIconTextSizeFactor = prefs2.drawerIconLabelSizeFactor.firstCached(prefs2),
         )
 
         constructor(
