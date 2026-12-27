@@ -38,11 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.ui.theme.EdgeToEdge
 import app.lawnchair.ui.theme.LawnchairTheme
 import app.lawnchair.ui.util.addIf
 import app.lawnchair.util.ProvideLifecycleState
+import kotlinx.coroutines.launch
 
 class LawnchairShortcutActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -80,10 +82,13 @@ class LawnchairShortcutActivity : ComponentActivity() {
                                             putString(EXTRA_HANDLER, GestureHandlerConfig.toString(it))
                                         }
                                         resultReceiver.send(RESULT_OK, bundle)
+                                        finish()
                                     } else {
-                                        saveChanges(context, it)
+                                        lifecycleScope.launch {
+                                            saveChanges(context, it)
+                                            finish()
+                                        }
                                     }
-                                    finish()
                                 },
                             )
                         }
@@ -94,18 +99,19 @@ class LawnchairShortcutActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun saveChanges(context: Context, selectedHandler: GestureHandlerConfig) {
+    private suspend fun saveChanges(context: Context, selectedHandler: GestureHandlerConfig) {
         val shortcutManager =
             ContextCompat.getSystemService(applicationContext, ShortcutManager::class.java)
                 ?: return
 
+        val icon = selectedHandler.getIcon(context)
         val shortcutInfo = ShortcutInfo.Builder(
             context,
             "$GESTURE_SHORTCUT_ID_PREFIX:$selectedHandler",
         )
             .apply {
                 setShortLabel(selectedHandler.getDisplayLabel(context))
-                setIcon(selectedHandler.getIcon(context))
+                setIcon(icon)
                 setIntent(
                     Intent(context, RunHandlerActivity::class.java).apply {
                         action = START_ACTION

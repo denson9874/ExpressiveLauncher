@@ -10,6 +10,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
+import android.provider.Settings
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
@@ -35,11 +36,22 @@ class FullScreenOverlayView @JvmOverloads constructor(
     private val endColor = Color.TRANSPARENT
 
     private var cornerRadius = 0f
+    private var outlineWidthOverride = -1
+    private var outlineHeightOverride = -1
+    private var activeAnimator: AnimatorSet? = null
+
+    private val reusableOutlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            val targetWidth = if (outlineWidthOverride >= 0) outlineWidthOverride else view.width
+            val targetHeight = if (outlineHeightOverride >= 0) outlineHeightOverride else view.height
+            outline.setRoundRect(0, 0, targetWidth, targetHeight, cornerRadius)
+        }
+    }
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
         setBackgroundColor(startColor)
+        outlineProvider = reusableOutlineProvider
         clipToOutline = true
     }
 
@@ -50,18 +62,42 @@ class FullScreenOverlayView @JvmOverloads constructor(
         endY = location[1] + view.height / 2f
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
-            }
-        }
+    override fun onDetachedFromWindow() {
+        activeAnimator?.cancel()
+        activeAnimator = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun updateOutlineState(
+        radius: Float,
+        widthOverride: Int = -1,
+        heightOverride: Int = -1,
+    ) {
+        cornerRadius = radius
+        outlineWidthOverride = widthOverride
+        outlineHeightOverride = heightOverride
+        invalidateOutline()
     }
 
     fun suckAnimation(duration: Long = 600, onEnd: (() -> Unit)? = null) {
+        if (isReducedMotionEnabled(context)) {
+            activeAnimator?.cancel()
+            activeAnimator = null
+            (parent as? ViewGroup)?.removeView(this)
+            onEnd?.invoke()
+            return
+        }
+
         post {
             if (!isAttachedToWindow) return@post
+
+            if (isReducedMotionEnabled(context)) {
+                (parent as? ViewGroup)?.removeView(this)
+                onEnd?.invoke()
+                return@post
+            }
+
+            updateOutlineState(0f)
 
             if (endX == 0f || endY == 0f) {
                 endX = width / 2f
@@ -80,15 +116,13 @@ class FullScreenOverlayView @JvmOverloads constructor(
                     scaleY = scaleFactor
 
                     val changeScale = progress < 0.8f
-
-                    val minSize = width.coerceAtMost(height) * scaleFactor
-                    cornerRadius = (width / 2f) * progress
-                    outlineProvider = object : ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: Outline) {
-                            outline.setRoundRect(0, 0, if (!changeScale) minSize.toInt() * 6 else view.width, if (!changeScale) minSize.toInt() * 6 else view.height, cornerRadius)
-                        }
+                    val minSize = (width.coerceAtMost(height) * scaleFactor).toInt() * 6
+                    val radius = (width / 2f) * progress
+                    if (!changeScale) {
+                        updateOutlineState(radius, minSize, minSize)
+                    } else {
+                        updateOutlineState(radius)
                     }
-                    invalidate()
                 }
             }
 
@@ -104,7 +138,8 @@ class FullScreenOverlayView @JvmOverloads constructor(
                 }
             }
 
-            AnimatorSet().apply {
+            activeAnimator?.cancel()
+            activeAnimator = AnimatorSet().apply {
                 playTogether(
                     scaleAnimator,
                     moveX,
@@ -116,6 +151,7 @@ class FullScreenOverlayView @JvmOverloads constructor(
                 interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
+                        activeAnimator = null
                         (parent as? ViewGroup)?.removeView(this@FullScreenOverlayView)
                         onEnd?.invoke()
                     }
@@ -126,8 +162,24 @@ class FullScreenOverlayView @JvmOverloads constructor(
     }
 
     fun animateIn(duration: Long = 400, onEnd: (() -> Unit)? = null) {
+        if (isReducedMotionEnabled(context)) {
+            activeAnimator?.cancel()
+            activeAnimator = null
+            alpha = 1f
+            setBackgroundColor(startColor)
+            onEnd?.invoke()
+            return
+        }
+
         post {
             if (!isAttachedToWindow) return@post
+
+            if (isReducedMotionEnabled(context)) {
+                alpha = 1f
+                setBackgroundColor(startColor)
+                onEnd?.invoke()
+                return@post
+            }
 
             val colorAnimator =
                 ValueAnimator.ofObject(ArgbEvaluator(), startColor, startColor).apply {
@@ -143,10 +195,12 @@ class FullScreenOverlayView @JvmOverloads constructor(
                 interpolator = DecelerateInterpolator()
             }
 
-            AnimatorSet().apply {
+            activeAnimator?.cancel()
+            activeAnimator = AnimatorSet().apply {
                 playTogether(colorAnimator, fadeAnimator)
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
+                        activeAnimator = null
                         onEnd?.invoke()
                     }
                 })
@@ -156,8 +210,26 @@ class FullScreenOverlayView @JvmOverloads constructor(
     }
 
     fun animateOut(duration: Long = 1200, onEnd: (() -> Unit)? = null) {
+        if (isReducedMotionEnabled(context)) {
+            activeAnimator?.cancel()
+            activeAnimator = null
+            alpha = 0f
+            visibility = INVISIBLE
+            (parent as? ViewGroup)?.removeView(this)
+            onEnd?.invoke()
+            return
+        }
+
         post {
             if (!isAttachedToWindow) return@post
+
+            if (isReducedMotionEnabled(context)) {
+                alpha = 0f
+                visibility = INVISIBLE
+                (parent as? ViewGroup)?.removeView(this)
+                onEnd?.invoke()
+                return@post
+            }
 
             val colorAnimator =
                 ValueAnimator.ofObject(ArgbEvaluator(), startColor, endColor).apply {
@@ -173,10 +245,12 @@ class FullScreenOverlayView @JvmOverloads constructor(
                 interpolator = AccelerateInterpolator()
             }
 
-            AnimatorSet().apply {
+            activeAnimator?.cancel()
+            activeAnimator = AnimatorSet().apply {
                 playTogether(colorAnimator, fadeAnimator)
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
+                        activeAnimator = null
                         visibility = INVISIBLE
                         (parent as? ViewGroup)?.removeView(this@FullScreenOverlayView)
                         onEnd?.invoke()
@@ -184,6 +258,19 @@ class FullScreenOverlayView @JvmOverloads constructor(
                 })
                 start()
             }
+        }
+    }
+
+    internal companion object {
+        internal fun isReducedMotionEnabled(context: Context): Boolean {
+            val scale = runCatching {
+                Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                )
+            }.getOrDefault(1f)
+            return scale == 0f || !ValueAnimator.areAnimatorsEnabled()
         }
     }
 }
@@ -197,6 +284,11 @@ fun Activity.showFullScreenOverlay(
 ) {
     val pref2 = PreferenceManager2.getInstance(this)
     val animationMode = pref2.closingAppOverlay.firstCached()
+    if (animationMode == FullScreenOverlayMode.NONE || FullScreenOverlayView.isReducedMotionEnabled(this)) {
+        onOverlayReady()
+        return
+    }
+
     val overlayView = FullScreenOverlayView(this)
     val targetRootView = rootView ?: window.decorView.findViewById<ViewGroup>(android.R.id.content)
 
