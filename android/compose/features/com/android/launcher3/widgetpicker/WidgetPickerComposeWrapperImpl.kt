@@ -17,15 +17,28 @@
 package com.android.launcher3.widgetpicker
 
 import android.app.Activity.RESULT_OK
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.android.launcher3.Launcher
 import com.android.launcher3.R
 import com.android.launcher3.compose.ComposeFacade
@@ -95,7 +108,51 @@ constructor(
                 MaterialTheme { // TODO(b/408283627): Use launcher theme.
                     WidgetPickerTheme(colors = widgetPickerColors) {
                         val eventListeners = remember { callbacks }
-                        fullWidgetsCatalog.Content(eventListeners)
+                        val resolvedCreateIntent = remember(widgetPickerConfig.isForHomeScreen) {
+                            if (widgetPickerConfig.isForHomeScreen) {
+                                findCreateWidgetIntent(activity)
+                            } else {
+                                null
+                            }
+                        }
+                        var showCreateButton by remember(resolvedCreateIntent) {
+                            mutableStateOf(resolvedCreateIntent != null)
+                        }
+                        val createAction: (@androidx.compose.runtime.Composable () -> Unit)? =
+                            if (showCreateButton && resolvedCreateIntent != null) {
+                                {
+                                    val createDescription =
+                                        stringResource(R.string.widget_picker_create_description)
+                                    TextButton(
+                                        onClick = {
+                                            try {
+                                                activity.startActivity(resolvedCreateIntent)
+                                                eventListeners.onClose()
+                                            } catch (e: ActivityNotFoundException) {
+                                                Log.w(TAG, "Create widget activity could not start", e)
+                                                showCreateButton = false
+                                            } catch (e: SecurityException) {
+                                                Log.w(TAG, "Create widget activity could not start", e)
+                                                showCreateButton = false
+                                            }
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(
+                                            contentColor = WidgetPickerTheme.colors.sheetTitle,
+                                        ),
+                                        modifier = Modifier.semantics {
+                                            contentDescription = createDescription
+                                        },
+                                    ) {
+                                        Text(text = stringResource(R.string.widget_picker_create))
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                        fullWidgetsCatalog.Content(
+                            eventListeners = eventListeners,
+                            headerEndAction = createAction,
+                        )
                     }
                 }
 
@@ -145,8 +202,28 @@ constructor(
     }
 
     companion object {
+        private const val TAG = "WidgetPickerCompose"
+        internal const val ACTION_CREATE_WIDGET = "com.android.launcher3.widgets.ACTION_CREATE"
         private const val HOME_SCREEN_WIDGET_INTERACTION_REASON_STRING =
             "WidgetPickerActivity.OnWidgetInteraction"
+
+        /**
+         * Resolves the first exported, enabled activity handling [ACTION_CREATE_WIDGET]
+         * (such as Google's Create My Widget on eligible Pixels), or returns null.
+         */
+        internal fun findCreateWidgetIntent(context: Context): Intent? {
+            val matches = runCatching {
+                context.packageManager.queryIntentActivities(Intent(ACTION_CREATE_WIDGET), 0)
+            }.getOrNull() ?: return null
+            for (resolveInfo in matches) {
+                val activityInfo = resolveInfo.activityInfo ?: continue
+                if (!activityInfo.exported || !activityInfo.enabled) continue
+                return Intent(ACTION_CREATE_WIDGET)
+                    .setComponent(ComponentName(activityInfo.packageName, activityInfo.name))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return null
+        }
 
         private fun WidgetPickerActivity.buildEventListeners(
             widgetPickerConfig: WidgetPickerConfig,

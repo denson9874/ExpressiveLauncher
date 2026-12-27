@@ -637,7 +637,7 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
                 // Widgets uses a listener to remove views.
                 // When widgets are dropped from another window, we don't want to remove the
                 // dragView on resume of launcher.
-                if (Flags.enableWidgetPickerRefactor()
+                if (com.android.launcher3.widgetpicker.WidgetPickerActivity.isWidgetPickerRefactorEnabled()
                         && ((DragView<?>) child).mItemType != ITEM_TYPE_APPWIDGET
                         && ((DragView<?>) child).mItemType != ITEM_TYPE_DEEP_SHORTCUT) {
                     dragLayer.removeView(child);

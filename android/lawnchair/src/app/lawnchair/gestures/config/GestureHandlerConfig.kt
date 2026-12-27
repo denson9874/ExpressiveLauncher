@@ -27,8 +27,9 @@ import com.android.launcher3.R
 import com.android.launcher3.icons.cache.CacheLookupFlag.Companion.DEFAULT_LOOKUP_FLAG
 import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -39,7 +40,7 @@ sealed class GestureHandlerConfig {
     @get:DrawableRes
     open val iconRes: Int = R.drawable.ic_launcher_home
 
-    abstract fun getIcon(context: Context): Icon
+    abstract suspend fun getIcon(context: Context): Icon
     abstract fun getLabel(context: Context): String
     abstract fun createHandler(context: Context): GestureHandler
 
@@ -53,16 +54,19 @@ sealed class GestureHandlerConfig {
             throw IllegalArgumentException("default creator not supported")
         },
     ) : GestureHandlerConfig() {
-        override fun getIcon(context: Context): Icon {
-            val drawable = AppCompatResources.getDrawable(context, iconRes)!!
+        override suspend fun getIcon(context: Context): Icon = withContext(Dispatchers.Default) {
+            val drawable = AppCompatResources.getDrawable(context, iconRes)?.mutate()
+                ?: return@withContext Icon.createWithResource(context, iconRes)
             drawable.setTint(ColorTokens.ColorAccent.resolveColor(context))
 
-            val bitmap = createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight)
+            val width = drawable.intrinsicWidth.coerceAtLeast(1)
+            val height = drawable.intrinsicHeight.coerceAtLeast(1)
+            val bitmap = createBitmap(width, height)
             val canvas = Canvas(bitmap)
             drawable.setBounds(0, 0, canvas.width, canvas.height)
             drawable.draw(canvas)
 
-            return Icon.createWithBitmap(bitmap)
+            Icon.createWithBitmap(bitmap)
         }
 
         override fun getLabel(context: Context) = context.getString(labelRes)
@@ -132,7 +136,7 @@ sealed class GestureHandlerConfig {
     @Serializable
     @SerialName("openApp")
     data class OpenApp(val appName: String, val target: OpenAppTarget) : GestureHandlerConfig() {
-        override fun getIcon(context: Context): Icon {
+        override suspend fun getIcon(context: Context): Icon {
             when (target) {
                 is OpenAppTarget.Shortcut -> {
                     // fallback
@@ -152,12 +156,13 @@ sealed class GestureHandlerConfig {
                     }
 
                     val launcherApps = context.getSystemService(LauncherApps::class.java)
+                        ?: return fallback
 
-                    return runBlocking(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+                    return withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
                         val activityInfo = launcherApps.resolveActivity(
                             AppInfo.makeLaunchIntent(componentName),
                             target.key.user,
-                        ) ?: return@runBlocking fallback
+                        ) ?: return@withContext fallback
 
                         val appInfo = AppInfo(
                             context,

@@ -48,6 +48,7 @@ class FullWidgetsCatalog @Inject constructor(
     @Composable
     fun Content(
         eventListeners: WidgetPickerEventListeners,
+        headerEndAction: (@Composable () -> Unit)? = null,
     ) {
         val viewModel: FullWidgetsCatalogViewModel =
             rememberViewModel(
@@ -70,6 +71,7 @@ class FullWidgetsCatalog @Inject constructor(
             description = viewModel.description,
             heightStyle = ModalBottomSheetHeightStyle.FILL_HEIGHT,
             showDragHandle = true,
+            headerEndAction = headerEndAction,
             onDismissRequest = { eventListeners.onClose() },
         ) {
             when (viewModel.activeScreen) {

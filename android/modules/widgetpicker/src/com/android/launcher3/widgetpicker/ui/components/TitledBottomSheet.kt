@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +77,7 @@ fun TitledBottomSheet(
     description: String?,
     heightStyle: ModalBottomSheetHeightStyle,
     showDragHandle: Boolean = true,
+    headerEndAction: (@Composable () -> Unit)? = null,
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -116,7 +118,9 @@ fun TitledBottomSheet(
                     .padding(horizontal = sheetInnerHorizontalPadding)
                     .padding(top = sheetInnerTopPadding.takeIf { !showDragHandle } ?: 0.dp)
         ) {
-            title?.let { Header(title = title, description = description) }
+            if (title != null || headerEndAction != null) {
+                Header(title = title, description = description, endAction = headerEndAction)
+            }
             Box(modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout)) { content() }
         }
     }
@@ -135,16 +139,32 @@ private fun DragHandle(modifier: Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(title: String, description: String?) {
+private fun Header(
+    title: String?,
+    description: String?,
+    endAction: (@Composable () -> Unit)? = null,
+) {
     Column(modifier = Modifier.padding(bottom = headerBottomMargin).fillMaxWidth()) {
-        Text(
-            modifier = Modifier.wrapContentHeight().fillMaxWidth(),
-            maxLines = 1,
-            text = title,
-            textAlign = TextAlign.Center,
-            style = WidgetPickerTheme.typography.sheetTitle,
-            color = WidgetPickerTheme.colors.sheetTitle,
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            title?.let {
+                Text(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .wrapContentHeight()
+                        .fillMaxWidth(),
+                    maxLines = 1,
+                    text = it,
+                    textAlign = TextAlign.Center,
+                    style = WidgetPickerTheme.typography.sheetTitle,
+                    color = WidgetPickerTheme.colors.sheetTitle,
+                )
+            }
+            endAction?.let { action ->
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    action()
+                }
+            }
+        }
         description?.let {
             Text(
                 modifier = Modifier.wrapContentHeight().fillMaxWidth(),

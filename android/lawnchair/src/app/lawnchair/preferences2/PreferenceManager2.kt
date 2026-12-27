@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -72,12 +73,13 @@ import com.android.launcher3.util.DynamicResource
 import com.android.launcher3.util.SafeCloseable
 import com.android.launcher3.util.SandboxContext
 import com.patrykmichalik.opto.core.PreferenceManager
-import com.patrykmichalik.opto.core.firstBlocking
 import com.patrykmichalik.opto.core.setBlocking
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,12 +98,17 @@ class PreferenceManager2 @Inject constructor(
     SafeCloseable {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val resourceProvider = DynamicResource.provider(context)
+    private val iconShapeKey = stringPreferencesKey(name = "icon_shape")
     private val legacyHiddenAppsKey = stringSetPreferencesKey(name = "hidden_apps")
     private val encryptedHiddenAppsKey = stringPreferencesKey(name = "hidden_apps_encrypted")
     private val hiddenAppsCodec = HiddenAppsCodec(context)
     private var liveInformationManager: LiveInformationManager =
         LiveInformationManager.getInstance(context)
+
+    @Volatile
+    private var cachedLiveFeatures: Map<String, String?> = emptyMap()
 
     private fun idpPreference(
         key: Preferences.Key<Int>,
@@ -117,15 +124,35 @@ class PreferenceManager2 @Inject constructor(
     override val preferencesDataStore = context.preferencesDataStore
 
     @Volatile
-    private var cachedPreferences: Preferences = runBlocking {
-        preferencesDataStore.data.first()
+    private var cachedPreferences: Preferences? = null
+
+    // Pre-warm DataStore off the main thread immediately during construction without stalling
+    // constructor init. Synchronous firstCached() callers (e.g. LoaderCursor.checkItemPlacement,
+    // DatabaseHelper migration, DeviceProfileOverrides) hit the cache in 0ms once loaded, or
+    // deterministically await this in-flight IO load rather than observing stale emptyPreferences().
+    private val initialPreferencesLoad: Deferred<Preferences> = ioScope.async {
+        runCatching { preferencesDataStore.data.first() }
+            .getOrElse { emptyPreferences() }
+            .also { loaded ->
+                if (cachedPreferences == null) {
+                    cachedPreferences = loaded
+                }
+            }
     }
 
-    fun getCachedPreferences(): Preferences = cachedPreferences
+    fun getCachedPreferences(): Preferences {
+        cachedPreferences?.let { return it }
+        val loaded = runBlocking { initialPreferencesLoad.await() }
+        if (cachedPreferences == null) {
+            cachedPreferences = loaded
+        }
+        return cachedPreferences ?: loaded
+    }
 
     fun refreshCachedPreferences() {
-        cachedPreferences = runBlocking {
-            preferencesDataStore.data.first()
+        ioScope.launch {
+            runCatching { preferencesDataStore.data.first() }
+                .onSuccess { cachedPreferences = it }
         }
     }
 
@@ -133,7 +160,11 @@ class PreferenceManager2 @Inject constructor(
 
     fun setCurrentIconShape(shape: IconShape) {
         iconShape.setBlocking(shape)
-        refreshCachedPreferences()
+        lastInitializedIconShape = shape
+        val current = getCachedPreferences()
+        cachedPreferences = current.toMutablePreferences().apply {
+            this[iconShapeKey] = shape.toString()
+        }
     }
 
     private fun syncIconShapeToLauncherPrefs(shape: IconShape) {
@@ -162,7 +193,7 @@ class PreferenceManager2 @Inject constructor(
     )
 
     val iconShape = preference(
-        key = stringPreferencesKey(name = "icon_shape"),
+        key = iconShapeKey,
         defaultValue = IconShape.fromString(
             value = context.getString(R.string.config_default_icon_shape),
             context = context,
@@ -355,7 +386,7 @@ class PreferenceManager2 @Inject constructor(
 
     val hiddenApps = preference(
         key = encryptedHiddenAppsKey,
-        defaultValue = cachedPreferences[legacyHiddenAppsKey].orEmpty(),
+        defaultValue = emptySet(),
         parse = hiddenAppsCodec::decrypt,
         save = hiddenAppsCodec::encrypt,
     )
@@ -402,6 +433,12 @@ class PreferenceManager2 @Inject constructor(
     val showScrollbar = preference(
         key = booleanPreferencesKey(name = "all_apps_show_scrollbar"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_show_scrollbar),
+        onSet = { reloadHelper.recreate() },
+    )
+
+    val showDrawerCategoryChips = preference(
+        key = booleanPreferencesKey(name = "all_apps_show_category_chips"),
+        defaultValue = false,
         onSet = { reloadHelper.recreate() },
     )
 
@@ -912,14 +949,21 @@ class PreferenceManager2 @Inject constructor(
         save = kotlinxJson::encodeToString,
     )
 
+    @Volatile
+    private var lastInitializedIconShape: IconShape? = null
+
     init {
         preferencesDataStore.data
             .onEach { cachedPreferences = it }
-            .launchIn(scope)
+            .launchIn(ioScope)
+
+        liveInformationManager.liveInformation.get()
+            .onEach { cachedLiveFeatures = it.features }
+            .launchIn(ioScope)
 
         // Migrate the old plain string set once. The DataStore file is app-private and excluded
         // from cloud backup, while the new value additionally uses an Android Keystore AES key.
-        scope.launch(Dispatchers.IO) {
+        ioScope.launch {
             preferencesDataStore.edit { preferences ->
                 if (preferences[encryptedHiddenAppsKey] == null) {
                     val legacyValues = preferences[legacyHiddenAppsKey].orEmpty()
@@ -936,16 +980,22 @@ class PreferenceManager2 @Inject constructor(
             }
         }
 
-        initializeIconShape(iconShape.firstCached(this))
         iconShape.get()
-            .drop(1)
             .distinctUntilChanged()
             .onEach { shape ->
-                initializeIconShape(shape)
-                syncIconShapeToLauncherPrefs(shape)
-                runCatching {
-                    L3ThemeManager.INSTANCE.get(context)
-                    LauncherAppState.getInstance(context).model.reloadIfActive()
+                val previous = lastInitializedIconShape
+                if (previous == null) {
+                    lastInitializedIconShape = shape
+                    initializeIconShape(shape)
+                    syncIconShapeToLauncherPrefs(shape)
+                } else if (shape != previous) {
+                    lastInitializedIconShape = shape
+                    initializeIconShape(shape)
+                    syncIconShapeToLauncherPrefs(shape)
+                    runCatching {
+                        L3ThemeManager.INSTANCE.get(context)
+                        LauncherAppState.getInstance(context).model.reloadIfActive()
+                    }
                 }
             }
             .launchIn(scope)
@@ -1019,11 +1069,10 @@ class PreferenceManager2 @Inject constructor(
 
     override fun close() {
         scope.cancel()
+        ioScope.cancel()
     }
 
-    private fun getRemoteDefault(key: String): String? = liveInformationManager.liveInformation
-        .firstBlocking()
-        .features[key]
+    private fun getRemoteDefault(key: String): String? = cachedLiveFeatures[key]
         .also { value ->
             if (value == null) {
                 Log.d(TAG, "getRemoteDefault: $key -> no remote default")

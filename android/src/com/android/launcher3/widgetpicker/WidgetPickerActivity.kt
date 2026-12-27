@@ -18,6 +18,7 @@ package com.android.launcher3.widgetpicker
 
 import android.os.Bundle
 import com.android.launcher3.BaseActivity
+import com.android.launcher3.FeatureFlagsImpl
 import com.android.launcher3.Flags
 import com.android.launcher3.R
 import com.android.launcher3.compose.ComposeFacade.isComposeAvailable
@@ -49,7 +50,7 @@ open class WidgetPickerActivity : BaseActivity() {
         _dragLayer = findViewById(R.id.drag_layer)
         checkNotNull(_dragLayer).recreateControllers()
 
-        if (Flags.enableWidgetPickerRefactor() && isComposeAvailable()) {
+        if (isWidgetPickerRefactorEnabled() && isComposeAvailable()) {
             component.widgetPickerComposeWrapper.showAllWidgets(this, widgetPickerConfig)
         }
     }
@@ -63,5 +64,19 @@ open class WidgetPickerActivity : BaseActivity() {
     override fun onDestroy() {
         super.onDestroy()
         ScreenOnTracker.INSTANCE[this].removeListener(screenOnListener)
+    }
+
+    companion object {
+        /**
+         * Returns whether the Compose widget picker refactor is enabled, guarding against
+         * [NoSuchMethodError] on Android 17 where bootclasspath [Flags] finalized and removed
+         * `enable_widget_picker_refactor`.
+         */
+        @JvmStatic
+        fun isWidgetPickerRefactorEnabled(): Boolean = try {
+            Flags.enableWidgetPickerRefactor()
+        } catch (_: NoSuchMethodError) {
+            FeatureFlagsImpl().enableWidgetPickerRefactor()
+        }
     }
 }

@@ -78,7 +78,14 @@ fun AppDrawerPreferences(
         Column {
             DrawerLayoutPreference(drawerListAdapter)
             ExpandAndShrink(visible = drawerListAdapter.state.value) {
-                AppDrawerFolderPreferenceItem()
+                Column {
+                    AppDrawerFolderPreferenceItem()
+                    SwitchPreference(
+                        label = stringResource(id = R.string.pref_all_apps_category_chips_title),
+                        description = stringResource(id = R.string.pref_all_apps_category_chips_description),
+                        adapter = prefs2.showDrawerCategoryChips.getAdapter(),
+                    )
+                }
             }
         }
         val hiddenApps = prefs2.hiddenApps.getAdapter().state.value
