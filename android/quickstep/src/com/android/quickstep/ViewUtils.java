@@ -17,6 +17,7 @@ package com.android.quickstep;
 
 import android.graphics.HardwareRenderer;
 import android.os.Handler;
+import android.os.Looper;
 import android.view.SurfaceControl;
 import android.view.View;
 import android.view.ViewRootImpl;
@@ -68,7 +69,7 @@ public class ViewUtils {
             mViewRoot = view.getViewRootImpl();
             mFinishCallback = finishCallback;
             mCancelled = cancelled;
-            mHandler = new Handler();
+            mHandler = new Handler(Looper.getMainLooper());
         }
 
         @Override
@@ -163,7 +164,7 @@ public class ViewUtils {
             mViewRoot = view.getViewRootImpl();
             mFinishCallback = finishCallback;
             mCancelled = cancelled;
-            mHandler = new Handler();
+            mHandler = new Handler(Looper.getMainLooper());
         }
 
         @Override

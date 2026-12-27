@@ -524,8 +524,8 @@ sealed class IconShape {
             "egg" -> Egg
             "verysunny" -> VerySunny
             "complexclover" -> ComplexClover
-            "foursidedcookie" -> FourSidedCookie
-            "sevensidedcookie" -> SevenSidedCookie
+            "foursidedcookie", ShapesProvider.FOUR_SIDED_COOKIE_KEY -> FourSidedCookie
+            "sevensidedcookie", ShapesProvider.SEVEN_SIDED_COOKIE_KEY -> SevenSidedCookie
             "arch" -> Arch
             "cloudy" -> Cloudy
             "flower" -> Flower
@@ -538,6 +538,41 @@ sealed class IconShape {
             "vessel" -> Vessel
             "" -> null
             else -> CustomCornerBased.fromStringOrNull(value)
+        }
+
+        /**
+         * Maps a Lawnchair [IconShape] to the corresponding AOSP [ShapesProvider] key stored in
+         * `LauncherPrefs.PREF_ICON_SHAPE` / Wallpaper & Style `/shape_options`.
+         */
+        @JvmStatic
+        fun toAospShapeKey(iconShape: IconShape): String = when (iconShape) {
+            Circle -> ShapesProvider.CIRCLE_KEY
+            Square -> ShapesProvider.SQUARE_KEY
+            FourSidedCookie -> ShapesProvider.FOUR_SIDED_COOKIE_KEY
+            SevenSidedCookie -> ShapesProvider.SEVEN_SIDED_COOKIE_KEY
+            Arch -> ShapesProvider.ARCH_KEY
+            is SystemBased -> ""
+            else -> ""
+        }
+
+        /**
+         * Maps an AOSP [ShapesProvider] key (from Wallpaper & Style `/shape` or
+         * `LauncherPrefs.PREF_ICON_SHAPE`) to the corresponding Lawnchair [IconShape].
+         */
+        @JvmStatic
+        fun fromAospShapeKey(shapeKey: String?, context: Context): IconShape? {
+            val normalized = shapeKey?.trim().orEmpty()
+            if (normalized.isEmpty()) {
+                return fromString("system", context) ?: Circle
+            }
+            return when (normalized) {
+                ShapesProvider.CIRCLE_KEY -> Circle
+                ShapesProvider.SQUARE_KEY -> Square
+                ShapesProvider.FOUR_SIDED_COOKIE_KEY -> FourSidedCookie
+                ShapesProvider.SEVEN_SIDED_COOKIE_KEY -> SevenSidedCookie
+                ShapesProvider.ARCH_KEY -> Arch
+                else -> fromString(normalized, context)
+            }
         }
 
         /**

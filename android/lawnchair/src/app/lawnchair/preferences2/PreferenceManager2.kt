@@ -70,6 +70,7 @@ import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DynamicResource
 import com.android.launcher3.util.SafeCloseable
+import com.android.launcher3.util.SandboxContext
 import com.patrykmichalik.opto.core.PreferenceManager
 import com.patrykmichalik.opto.core.firstBlocking
 import com.patrykmichalik.opto.core.setBlocking
@@ -122,6 +123,30 @@ class PreferenceManager2 @Inject constructor(
 
     fun getCachedPreferences(): Preferences = cachedPreferences
 
+    fun refreshCachedPreferences() {
+        cachedPreferences = runBlocking {
+            preferencesDataStore.data.first()
+        }
+    }
+
+    fun getCurrentIconShape(): IconShape = iconShape.firstCached(this)
+
+    fun setCurrentIconShape(shape: IconShape) {
+        iconShape.setBlocking(shape)
+        refreshCachedPreferences()
+    }
+
+    private fun syncIconShapeToLauncherPrefs(shape: IconShape) {
+        if (context is SandboxContext) return
+        runCatching {
+            val launcherPrefs = LauncherPrefs.get(context)
+            val aospKey = IconShape.toAospShapeKey(shape)
+            if (launcherPrefs.get(L3ThemeManager.PREF_ICON_SHAPE) != aospKey) {
+                launcherPrefs.put(L3ThemeManager.PREF_ICON_SHAPE, aospKey)
+            }
+        }
+    }
+
     private val reloadHelper = ReloadHelper(context)
 
     val darkStatusBar = preference(
@@ -147,7 +172,8 @@ class PreferenceManager2 @Inject constructor(
                 ?: IconShapeManager.getSystemIconShape(context)
         },
         save = { it.toString() },
-        onSet = {
+        onSet = { shape ->
+            syncIconShapeToLauncherPrefs(shape)
             reloadHelper.reloadIcons()
         },
     )
@@ -163,7 +189,8 @@ class PreferenceManager2 @Inject constructor(
                 ?: IconShapeManager.getSystemIconShape(context)
         },
         save = { it.toString() },
-        onSet = {
+        onSet = { shape ->
+            syncIconShapeToLauncherPrefs(shape)
             reloadHelper.reloadIcons()
         },
     )
@@ -915,8 +942,11 @@ class PreferenceManager2 @Inject constructor(
             .distinctUntilChanged()
             .onEach { shape ->
                 initializeIconShape(shape)
-                L3ThemeManager.INSTANCE.get(context)
-                LauncherAppState.getInstance(context).model.reloadIfActive()
+                syncIconShapeToLauncherPrefs(shape)
+                runCatching {
+                    L3ThemeManager.INSTANCE.get(context)
+                    LauncherAppState.getInstance(context).model.reloadIfActive()
+                }
             }
             .launchIn(scope)
 

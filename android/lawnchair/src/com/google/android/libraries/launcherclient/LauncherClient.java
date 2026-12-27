@@ -7,8 +7,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Point;
+import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.DeadObjectException;
 import android.os.Handler;
 import android.os.Handler.Callback;
 import android.os.Looper;
@@ -22,10 +23,19 @@ import android.view.WindowManager.LayoutParams;
 import androidx.annotation.NonNull;
 
 import app.lawnchair.FeedBridge;
+import com.android.launcher3.util.Executors;
 import java.lang.ref.WeakReference;
 
 public class LauncherClient {
-    private static int apiVersion = -1;
+    private static final String TAG = "LauncherClient";
+    private static volatile int apiVersion = -1;
+
+    public static float clampScrollProgress(float progress) {
+        if (Float.isNaN(progress) || progress <= 0f) {
+            return 0f;
+        }
+        return Math.min(1f, progress);
+    }
 
     private ILauncherOverlay mOverlay;
     public final IScrollCallback mScrollCallback;
@@ -36,6 +46,9 @@ public class LauncherClient {
     public final BroadcastReceiver feedPackageListener = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (!isFeedEnabled()) {
+                return;
+            }
             String changedPackage = intent.getData() != null
                     ? intent.getData().getSchemeSpecificPart()
                     : null;
@@ -74,9 +87,10 @@ public class LauncherClient {
 
         @Override
         public final void overlayScrollChanged(float f) {
+            float clamped = clampScrollProgress(f);
             mUIHandler.removeMessages(2);
-            Message.obtain(mUIHandler, 2, f).sendToTarget();
-            if (f > 0f && mWindowHidden) {
+            Message.obtain(mUIHandler, 2, clamped).sendToTarget();
+            if (clamped > 0f && mWindowHidden) {
                 mWindowHidden = false;
             }
         }
@@ -95,11 +109,14 @@ public class LauncherClient {
             switch (message.what) {
                 case 2:
                     if ((mClient.mServiceState & 1) != 0) {
-                        float floatValue = (float) message.obj;
+                        float floatValue = clampScrollProgress((float) message.obj);
                         mClient.mScrollCallback.onOverlayScrollChanged(floatValue);
                     }
                     return true;
                 case 3:
+                    if (mWindow == null || mWindowManager == null) {
+                        return true;
+                    }
                     WindowManager.LayoutParams attributes = mWindow.getAttributes();
                     if ((Boolean) message.obj) {
                         attributes.x = mWindowShift;
@@ -143,15 +160,21 @@ public class LauncherClient {
         mActivity.registerReceiver(feedPackageListener, intentFilter, Context.RECEIVER_EXPORTED);
 
         if (apiVersion <= 0) {
-            loadApiVersion(activity);
+            loadApiVersionAsync(activity);
         }
 
-        connect();
+        if (isFeedEnabled()) {
+            connect();
+        }
         if (mActivity.getWindow() != null &&
                 mActivity.getWindow().peekDecorView() != null &&
                 mActivity.getWindow().peekDecorView().isAttachedToWindow()) {
             onAttachedToWindow();
         }
+    }
+
+    public boolean isFeedEnabled() {
+        return (mFlags & 1) != 0;
     }
 
     public void setEnableFeed(boolean enable) {
@@ -160,6 +183,14 @@ public class LauncherClient {
         } else {
             mFlags &= ~1;
         }
+    }
+
+    public void disconnectForDisabledFeed() {
+        mBaseService.disconnect();
+        mLauncherService.setStopped(true);
+        mLauncherService.disconnect();
+        mLauncherService.clearOverlay();
+        setServiceState(0);
     }
 
     public final void onAttachedToWindow() {
@@ -184,7 +215,8 @@ public class LauncherClient {
                     } else {
                         mOverlay.setActivityState(mActivityState);
                     }
-                } catch (RemoteException ignored) {
+                } catch (RemoteException e) {
+                    handleRemoteException("onResume", e);
                 }
             }
         }
@@ -200,23 +232,25 @@ public class LauncherClient {
                     } else {
                         mOverlay.setActivityState(mActivityState);
                     }
-                } catch (RemoteException ignored) {
+                } catch (RemoteException e) {
+                    handleRemoteException("onPause", e);
                 }
             }
         }
     }
 
     public final void onStart() {
-        Log.i("FEED", "1");
         if (!mDestroyed) {
-            Log.i("FEED", "2");
             mLauncherService.setStopped(false);
-            connect();
+            if (isFeedEnabled()) {
+                connect();
+            }
             mActivityState |= 1;
             if (mOverlay != null && mLayoutParams != null) {
                 try {
                     mOverlay.setActivityState(mActivityState);
-                } catch (RemoteException ignored) {
+                } catch (RemoteException e) {
+                    handleRemoteException("onStart", e);
                 }
             }
         }
@@ -227,10 +261,11 @@ public class LauncherClient {
             mLauncherService.setStopped(true);
             mBaseService.disconnect();
             mActivityState &= -2;
-            if (!(mOverlay == null || mLayoutParams == null)) {
+            if (mOverlay != null && mLayoutParams != null) {
                 try {
                     mOverlay.setActivityState(mActivityState);
-                } catch (RemoteException ignored) {
+                } catch (RemoteException e) {
+                    handleRemoteException("onStop", e);
                 }
             }
         }
@@ -263,8 +298,8 @@ public class LauncherClient {
         mBaseService.disconnect();
         mLauncherService.disconnect();
         mLauncherService.clearOverlay();
-        LauncherClient.loadApiVersion(mActivity);
-        if ((mActivityState & 2) != 0) {
+        loadApiVersionAsync(mActivity);
+        if (isFeedEnabled() && (mActivityState & 2) != 0) {
             connect();
         }
     }
@@ -277,7 +312,8 @@ public class LauncherClient {
             } else if (mOverlay != null) {
                 try {
                     mOverlay.windowDetached(mActivity.isChangingConfigurations());
-                } catch (RemoteException ignored) {
+                } catch (RemoteException e) {
+                    handleRemoteException("windowDetached", e);
                 }
                 mOverlay = null;
             }
@@ -292,10 +328,12 @@ public class LauncherClient {
                 }
                 OverlayCallback overlayCallback = mOverlayCallback;
                 overlayCallback.mClient = this;
-                overlayCallback.mWindowManager = mActivity.getWindowManager();
-                Point point = new Point();
-                overlayCallback.mWindowManager.getDefaultDisplay().getRealSize(point);
-                overlayCallback.mWindowShift = -Math.max(point.x, point.y);
+                WindowManager windowManager = mActivity.getWindowManager();
+                overlayCallback.mWindowManager = windowManager;
+                if (windowManager != null) {
+                    Rect bounds = windowManager.getCurrentWindowMetrics().getBounds();
+                    overlayCallback.mWindowShift = -Math.max(bounds.width(), bounds.height());
+                }
                 overlayCallback.mWindow = mActivity.getWindow();
                 if (apiVersion < 3) {
                     mOverlay.windowAttached(mLayoutParams, mOverlayCallback, mFlags);
@@ -316,7 +354,8 @@ public class LauncherClient {
                 } else {
                     mOverlay.onPause();
                 }
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("exchangeConfig", e);
             }
         }
     }
@@ -329,7 +368,8 @@ public class LauncherClient {
         if (isConnected()) {
             try {
                 mOverlay.startScroll();
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("startScroll", e);
             }
         }
     }
@@ -338,7 +378,8 @@ public class LauncherClient {
         if (isConnected()) {
             try {
                 mOverlay.endScroll();
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("endScroll", e);
             }
         }
     }
@@ -346,8 +387,9 @@ public class LauncherClient {
     public final void setScroll(float f) {
         if (isConnected()) {
             try {
-                mOverlay.onScroll(f);
-            } catch (RemoteException ignored) {
+                mOverlay.onScroll(clampScrollProgress(f));
+            } catch (RemoteException e) {
+                handleRemoteException("setScroll", e);
             }
         }
     }
@@ -363,7 +405,8 @@ public class LauncherClient {
         if (mOverlay != null) {
             try {
                 mOverlay.closeOverlay(feedRunning ? 1 : 0);
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("hideOverlay(boolean)", e);
             }
         }
     }
@@ -372,7 +415,8 @@ public class LauncherClient {
         if (mOverlay != null) {
             try {
                 mOverlay.closeOverlay(verifyAndGetAnimationFlags(duration));
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("hideOverlay(int)", e);
             }
         }
     }
@@ -382,8 +426,17 @@ public class LauncherClient {
         if (mOverlay != null) {
             try {
                 mOverlay.openOverlay(feedRunning ? 1 : 0);
-            } catch (RemoteException ignored) {
+            } catch (RemoteException e) {
+                handleRemoteException("showOverlay", e);
             }
+        }
+    }
+
+    private void handleRemoteException(String action, RemoteException e) {
+        Log.w(TAG, "Overlay IPC failed during " + action, e);
+        if (e instanceof DeadObjectException) {
+            setOverlay(null);
+            mLauncherService.clearOverlay();
         }
     }
 
@@ -427,12 +480,24 @@ public class LauncherClient {
         }
     }
 
+    private static void loadApiVersionAsync(Context context) {
+        final Context appContext = context.getApplicationContext();
+        Executors.UI_HELPER_EXECUTOR.execute(() -> loadApiVersion(appContext));
+    }
+
     private static void loadApiVersion(Context context) {
-        ResolveInfo resolveService = context.getPackageManager().resolveService(
-                FeedBridge.createOverlayIntent(context, FeedBridge.GOOGLE_APP_PACKAGE),
-                PackageManager.GET_META_DATA);
-        apiVersion = resolveService == null || resolveService.serviceInfo.metaData == null ?
-                1 :
-                resolveService.serviceInfo.metaData.getInt("service.api.version", 1);
+        try {
+            ResolveInfo resolveService = context.getPackageManager().resolveService(
+                    FeedBridge.createOverlayIntent(context, FeedBridge.GOOGLE_APP_PACKAGE),
+                    PackageManager.GET_META_DATA);
+            apiVersion = resolveService == null
+                    || resolveService.serviceInfo == null
+                    || resolveService.serviceInfo.metaData == null
+                    ? 1
+                    : resolveService.serviceInfo.metaData.getInt("service.api.version", 1);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to resolve Google overlay API version", e);
+            apiVersion = 1;
+        }
     }
 }

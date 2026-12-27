@@ -9,7 +9,7 @@
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR condITIONS OF ANY KIND, either express or implied.
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
@@ -25,30 +25,55 @@ import android.widget.RemoteViews;
 import androidx.annotation.Keep;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.VisibleForTesting;
 
 import com.android.launcher3.widget.LocalColorExtractor;
+import com.android.systemui.monet.Style;
 
 import java.util.Map;
+import java.util.function.IntFunction;
 
 import app.lawnchair.theme.ThemeProvider;
-import app.lawnchair.theme.color.AndroidColor;
+import app.lawnchair.theme.ThemeProviderKt;
+import app.lawnchair.theme.color.MonetColorSchemeCompat;
 import dev.kdrag0n.colorkt.Color;
 import dev.kdrag0n.monet.theme.ColorScheme;
 
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class AccentColorExtractor extends LocalColorExtractor implements ThemeProvider.ColorSchemeChangeListener {
 
+    @Nullable
     private final ThemeProvider mThemeProvider;
+    private final IntFunction<ColorScheme> mSeedSchemeFactory;
+    @Nullable
     private Listener mListener;
 
     @Keep
     public AccentColorExtractor(Context context) {
-        mThemeProvider = ThemeProvider.INSTANCE.get(context);
+        this(ThemeProvider.INSTANCE.get(context));
+    }
+
+    @VisibleForTesting
+    AccentColorExtractor(@Nullable ThemeProvider themeProvider) {
+        this(themeProvider, seedColor -> themeProvider != null
+                ? themeProvider.getColorScheme(seedColor)
+                : new MonetColorSchemeCompat(seedColor, Style.TONAL_SPOT));
+    }
+
+    @VisibleForTesting
+    AccentColorExtractor(
+            @Nullable ThemeProvider themeProvider,
+            IntFunction<ColorScheme> seedSchemeFactory) {
+        mThemeProvider = themeProvider;
+        mSeedSchemeFactory = seedSchemeFactory;
     }
 
     @Override
     public void setListener(@Nullable Listener listener) {
         mListener = listener;
+        if (mThemeProvider == null) {
+            return;
+        }
         if (listener != null) {
             mThemeProvider.addListener(this);
             notifyListener();
@@ -57,8 +82,22 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
         }
     }
 
+    @Override
     @Nullable
-    protected SparseIntArray generateColorsOverride(ColorScheme colorScheme) {
+    public SparseIntArray generateColorsOverride(@Nullable WallpaperColors colors) {
+        if (colors == null) {
+            return null;
+        }
+        int seedColor = colors.getPrimaryColor().toArgb();
+        ColorScheme colorScheme = mSeedSchemeFactory.apply(seedColor);
+        return generateColorsOverride(colorScheme);
+    }
+
+    @Nullable
+    protected SparseIntArray generateColorsOverride(@Nullable ColorScheme colorScheme) {
+        if (colorScheme == null) {
+            return null;
+        }
         SparseIntArray colorRes = new SparseIntArray(5 * 13);
 
         addColorsToArray(colorScheme.getAccent1(), ACCENT1_RES, colorRes);
@@ -71,9 +110,16 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
     }
 
     @Override
-    public void applyColorsOverride(Context base, WallpaperColors colors) {
-        RemoteViews.ColorResources res =
-                RemoteViews.ColorResources.create(base, generateColorsOverride(colors));
+    public void applyColorsOverride(Context base, @Nullable WallpaperColors colors) {
+        applyColorsOverride(base, generateColorsOverride(colors));
+    }
+
+    @Override
+    public void applyColorsOverride(Context base, @Nullable SparseIntArray override) {
+        if (override == null) {
+            return;
+        }
+        RemoteViews.ColorResources res = RemoteViews.ColorResources.create(base, override);
         if (res != null) {
             res.apply(base);
         }
@@ -85,8 +131,11 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
     }
 
     protected void notifyListener() {
-        if (mListener != null) {
-            mListener.onColorsChanged(generateColorsOverride(mThemeProvider.getColorScheme()));
+        if (mListener != null && mThemeProvider != null) {
+            SparseIntArray override = generateColorsOverride(mThemeProvider.getColorScheme());
+            if (override != null) {
+                mListener.onColorsChanged(override);
+            }
         }
     }
 
@@ -169,14 +218,20 @@ public class AccentColorExtractor extends LocalColorExtractor implements ThemePr
         NEUTRAL2_RES.put(1000, android.R.color.system_neutral2_1000);
     }
 
-    private static void addColorsToArray(Map<Integer, Color> swatch,
+    private static void addColorsToArray(@Nullable Map<Integer, Color> swatch,
                                          SparseIntArray resMap, SparseIntArray array) {
+        if (swatch == null) {
+            return;
+        }
         for (Map.Entry<Integer, Color> entry : swatch.entrySet()) {
-            int shade = entry.getKey();
+            Integer shade = entry.getKey();
+            Color value = entry.getValue();
+            if (shade == null || value == null) {
+                continue;
+            }
             int resId = resMap.get(shade, -1);
             if (resId != -1) {
-                AndroidColor color = (AndroidColor) entry.getValue();
-                array.put(resId, color.getColor());
+                array.put(resId, ThemeProviderKt.toAndroidColor(value));
             }
         }
     }

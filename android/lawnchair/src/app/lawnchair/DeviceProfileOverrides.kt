@@ -1,6 +1,7 @@
 package app.lawnchair
 
 import android.content.Context
+import android.content.ContextWrapper
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -14,36 +15,41 @@ import com.android.launcher3.dagger.LauncherAppComponent
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.SafeCloseable
+import com.android.launcher3.util.SandboxContext
 import javax.inject.Inject
 
 @LauncherAppSingleton
 class DeviceProfileOverrides @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SafeCloseable {
-    private val prefs = PreferenceManager.getInstance(context)
-    private val preferenceManager2 = PreferenceManager2.getInstance(context)
+    private val rootContext: Context = unwrapSandboxContext(context)
+    private val prefs by lazy { PreferenceManager.getInstance(context) }
+    private val preferenceManager2 by lazy { PreferenceManager2.getInstance(rootContext) }
 
-    private val predefinedGrids = InvariantDeviceProfile.parseAllGridOptions(context)
-        .map { option ->
-            val gridInfo = DBGridInfo(
-                numHotseatColumns = option.numHotseatIcons,
-                numRows = option.numRows,
-                numColumns = option.numColumns,
-            )
-            gridInfo to option.name
-        }
+    private val predefinedGrids by lazy {
+        InvariantDeviceProfile.parseAllGridOptions(context)
+            .map { option ->
+                val gridInfo = DBGridInfo(
+                    numHotseatColumns = option.numHotseatIcons,
+                    numRows = option.numRows,
+                    numColumns = option.numColumns,
+                )
+                gridInfo to option.name
+            }
+    }
 
     fun getGridInfo() = DBGridInfo(prefs)
 
-    fun getGridInfo(gridName: String) = predefinedGrids
-        .first { it.second == gridName }
-        .first
+    fun getGridInfo(gridName: String): DBGridInfo = predefinedGrids
+        .firstOrNull { it.second == gridName }
+        ?.first
+        ?: getGridInfo()
 
     fun getGridName(gridInfo: DBGridInfo): String {
         val match = predefinedGrids
             .firstOrNull { it.first.numRows >= gridInfo.numRows && it.first.numColumns >= gridInfo.numColumns }
-            ?: predefinedGrids.last()
-        return match.second
+            ?: predefinedGrids.lastOrNull()
+        return match?.second ?: ""
     }
 
     fun getCurrentGridName() = getGridName(getGridInfo())
@@ -231,5 +237,15 @@ class DeviceProfileOverrides @Inject constructor(
     companion object {
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getDPO)
+
+        private fun unwrapSandboxContext(context: Context): Context {
+            var current = context
+            while (current is SandboxContext && current is ContextWrapper) {
+                val base = current.baseContext ?: break
+                if (base === current) break
+                current = base
+            }
+            return current.applicationContext ?: current
+        }
     }
 }

@@ -56,6 +56,7 @@ import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.os.Trace;
 import android.provider.Settings;
@@ -1593,14 +1594,14 @@ public class TaskbarManagerImpl implements DisplayDecorationListener {
                     mPrimaryWindowContext,
                     mNavCallbacks,
                     SystemUiProxy.INSTANCE.get(mBaseContext),
-                    new Handler(),
+                    new Handler(Looper.getMainLooper()),
                     new ContextualSearchInvoker(mBaseContext));
         } else {
             TaskbarNavButtonController navButtonController = new TaskbarNavButtonController(
                     getWindowContext(displayId),
                     mNavCallbacks,
                     SystemUiProxy.INSTANCE.get(mBaseContext),
-                    new Handler(),
+                    new Handler(Looper.getMainLooper()),
                     new ContextualSearchInvoker(mBaseContext));
             mNavButtonControllers.put(displayId, navButtonController);
         }

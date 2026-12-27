@@ -75,7 +75,8 @@ constructor(@ApplicationContext private val context: Context, lifeCycle: DaggerS
     }
 
     private fun checkIsUserUnlocked() =
-        context.getSystemService(UserManager::class.java)!!.isUserUnlocked(Process.myUserHandle())
+        context.getSystemService(UserManager::class.java)
+            ?.isUserUnlocked(Process.myUserHandle()) ?: true
 
     private fun notifyUserUnlocked() {
         mUserUnlockedActions.executeAllAndDestroy()

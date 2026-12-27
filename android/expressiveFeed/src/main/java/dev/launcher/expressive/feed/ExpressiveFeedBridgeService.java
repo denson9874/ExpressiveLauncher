@@ -120,6 +120,7 @@ public final class ExpressiveFeedBridgeService extends Service {
         private final AtomicBoolean closed = new AtomicBoolean();
         private volatile boolean deathLinked;
         private volatile boolean bound;
+        private volatile SignatureTransactProxy activeProxy;
 
         UpstreamConnection(IBridgeCallback callback, String launcherPackage, Intent intent) {
             this.callback = callback;
@@ -154,12 +155,12 @@ public final class ExpressiveFeedBridgeService extends Service {
                 return;
             }
             try {
-                callback.onServiceConnected(
-                        name,
-                        new SignatureTransactProxy(
-                                ExpressiveFeedBridgeService.this,
-                                service,
-                                launcherPackage));
+                final SignatureTransactProxy proxy = new SignatureTransactProxy(
+                        ExpressiveFeedBridgeService.this,
+                        service,
+                        launcherPackage);
+                activeProxy = proxy;
+                callback.onServiceConnected(name, proxy);
             } catch (RemoteException exception) {
                 close();
             }
@@ -204,6 +205,11 @@ public final class ExpressiveFeedBridgeService extends Service {
                 return;
             }
             activeConnections.remove(this);
+            final SignatureTransactProxy proxy = activeProxy;
+            activeProxy = null;
+            if (proxy != null) {
+                proxy.invalidateCache();
+            }
             if (deathLinked) {
                 callback.asBinder().unlinkToDeath(this, 0);
                 deathLinked = false;

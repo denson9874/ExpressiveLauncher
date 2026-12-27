@@ -21,6 +21,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -53,6 +54,7 @@ import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherApplication
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import com.android.launcher3.util.LockedUserState
 import com.android.quickstep.RecentsActivity
 import com.android.systemui.shared.system.QuickStepContract
 import java.io.File
@@ -71,31 +73,42 @@ class LawnchairApp : LauncherApplication() {
         QuickStepContract.sRecentsDisabled = !recentsEnabled
         Flowerpot.Manager.getInstance(this)
         registerActivityLifecycleCallbacks(activityHandler)
+        // SystemUI starts this process for TouchInteractionService, which is direct boot aware,
+        // before the user unlocks. Credential-encrypted storage and JobScheduler checks must wait.
+        LockedUserState.get(this).runOnUserUnlocked(::onUserUnlocked)
+    }
+
+    private fun onUserUnlocked() {
         ExpressiveUpdateScheduler.ensureScheduled(this)
     }
+
+    // "clock" in Settings.Secure icon_blacklist is also how the system's own Status bar setting
+    // hides the clock. Remember whether this launcher added it, and only ever take back its own.
+    private val clockPrefs by unsafeLazy { getSharedPreferences(CLOCK_PREFS, MODE_PRIVATE) }
 
     fun hideClockInStatusBar() {
         if (!isRecentsEnabled) return
         try {
             val currentBlacklist = Settings.Secure.getString(contentResolver, "icon_blacklist") ?: ""
-            val newBlacklist = if (currentBlacklist.contains("clock")) {
-                currentBlacklist
-            } else {
-                "$currentBlacklist,clock"
-            }
+            if (currentBlacklist.split(",").contains("clock")) return
+            val newBlacklist = currentBlacklist.split(",").filter { it.isNotEmpty() }.plus("clock").joinToString(",")
             Settings.Secure.putString(contentResolver, "icon_blacklist", newBlacklist)
-        } catch (_: Exception) {
-            // ignore
+            clockPrefs.edit().putBoolean(KEY_WE_HID_CLOCK, true).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to hide status bar clock", e)
         }
     }
 
     fun restoreClockInStatusBar() {
         if (!isRecentsEnabled) return
         try {
+            if (!clockPrefs.getBoolean(KEY_WE_HID_CLOCK, false)) return
             val currentBlacklist = Settings.Secure.getString(contentResolver, "icon_blacklist") ?: ""
             val newBlacklist = currentBlacklist.split(",").filter { it != "clock" }.joinToString(",")
             Settings.Secure.putString(contentResolver, "icon_blacklist", newBlacklist)
-        } catch (_: Exception) {
+            clockPrefs.edit().putBoolean(KEY_WE_HID_CLOCK, false).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to restore status bar clock", e)
         }
     }
 
@@ -108,10 +121,7 @@ class LawnchairApp : LauncherApplication() {
     }
 
     fun renameRestoredDb(dbName: String) {
-        val restoredDbFile = getDatabasePath(LawnchairBackup.RESTORED_DB_FILE_NAME)
-        if (!restoredDbFile.exists()) return
-        val dbFile = getDatabasePath(dbName)
-        restoredDbFile.renameTo(dbFile)
+        LawnchairBackup.renameRestoredDbFile(this, dbName)
     }
 
     fun migrateDbName(dbName: String) {
@@ -124,10 +134,23 @@ class LawnchairApp : LauncherApplication() {
         val oldDbFile = getDatabasePath(oldDbName)
         val oldDbJournalFile = getJournalFile(oldDbFile)
         if (oldDbFile.exists()) {
-            oldDbFile.copyTo(dbFile)
-            oldDbJournalFile.copyTo(dbJournalFile)
+            dbFile.parentFile?.mkdirs()
+            LawnchairBackup.deleteSqliteSidecars(dbFile)
+            oldDbFile.copyTo(dbFile, overwrite = true)
+            if (oldDbJournalFile.exists()) {
+                oldDbJournalFile.copyTo(dbJournalFile, overwrite = true)
+            }
+            for (suffix in arrayOf("-wal", "-shm")) {
+                val oldSidecar = File(oldDbFile.parentFile, "${oldDbFile.name}$suffix")
+                if (oldSidecar.exists()) {
+                    oldSidecar.copyTo(File(dbFile.parentFile, "${dbFile.name}$suffix"), overwrite = true)
+                    oldSidecar.delete()
+                }
+            }
             oldDbFile.delete()
-            oldDbJournalFile.delete()
+            if (oldDbJournalFile.exists()) {
+                oldDbJournalFile.delete()
+            }
         }
     }
 
@@ -148,14 +171,23 @@ class LawnchairApp : LauncherApplication() {
 
     private fun getSystemUiBoolean(resName: String, fallback: Boolean): Boolean {
         val systemUiPackage = "com.android.systemui"
-        val res = packageManager.getResourcesForApplication(systemUiPackage)
+        return try {
+            val res = packageManager.getResourcesForApplication(systemUiPackage)
 
-        @SuppressLint("DiscouragedApi")
-        val resId = res.getIdentifier(resName, "bool", systemUiPackage)
-        if (resId == 0) {
-            return fallback
+            @SuppressLint("DiscouragedApi")
+            val resId = res.getIdentifier(resName, "bool", systemUiPackage)
+            if (resId == 0) {
+                fallback
+            } else {
+                res.getBoolean(resId)
+            }
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w(TAG, "SystemUI package unavailable for $resName", e)
+            fallback
+        } catch (e: android.content.res.Resources.NotFoundException) {
+            Log.w(TAG, "SystemUI bool resource not found: $resName", e)
+            fallback
         }
-        return res.getBoolean(resId)
     }
 
     private val activityHandler = object : ActivityLifecycleCallbacks {
@@ -213,6 +245,13 @@ class LawnchairApp : LauncherApplication() {
             return false
         }
 
+        val hasTaskPrivilege = checkSelfPermission("android.permission.MANAGE_ACTIVITY_TASKS") ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasTaskPrivilege) {
+            Log.w(TAG, "MANAGE_ACTIVITY_TASKS is not granted; disabling recents")
+            return false
+        }
+
         return true
     }
 
@@ -236,6 +275,8 @@ class LawnchairApp : LauncherApplication() {
 
         @JvmStatic
         val isRecentsEnabled: Boolean get() = instance.recentsEnabled
+        private const val CLOCK_PREFS = "expressive_status_bar_clock"
+        private const val KEY_WE_HID_CLOCK = "launcher_hid_clock"
 
         @JvmStatic
         val isAtleastT: Boolean get() = instance.isAtleastT

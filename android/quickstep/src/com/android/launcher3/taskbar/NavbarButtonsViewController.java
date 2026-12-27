@@ -75,6 +75,7 @@ import android.graphics.drawable.PaintDrawable;
 import android.graphics.drawable.RotateDrawable;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemProperties;
 import android.util.Property;
 import android.view.Gravity;
@@ -500,7 +501,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
                     getDescendantCoordRelativeToAncestor(mRecentsButton, mNavButtonsView,
                             recentsCoords, false);
                     return recentsCoords;
-                }, new Handler());
+                }, new Handler(Looper.getMainLooper()));
         mRecentsButton.setOnClickListener(v -> {
             navButtonController.onButtonClick(BUTTON_RECENTS, v);
             mHitboxExtender.onRecentsButtonClicked();

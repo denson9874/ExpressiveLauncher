@@ -232,7 +232,7 @@ if (expressiveSigningValues.any { it != null && !it.toString().isBlank() } && !e
 }
 
 final def quickstepMinSdk = "29"
-final def quickstepMaxSdk = "36"
+final def quickstepMaxSdk = "37"
 
 android {
     namespace "com.android.launcher3"
@@ -315,8 +315,9 @@ android {
             keyPassword expressiveKeyPassword
             storeFile resolvedStoreFile
             storePassword expressiveStorePassword
-            enableV1Signing false
+            enableV1Signing true
             enableV2Signing true
+            enableV3Signing true
         }
     }
 

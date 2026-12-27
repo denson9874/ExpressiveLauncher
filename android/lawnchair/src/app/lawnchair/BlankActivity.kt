@@ -26,13 +26,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.os.bundleOf
 import app.lawnchair.ui.theme.EdgeToEdge
 import app.lawnchair.ui.theme.LawnchairTheme
-import app.lawnchair.util.unsafeLazy
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 class BlankActivity : ComponentActivity() {
 
-    private val resultReceiver by unsafeLazy { intent.getParcelableExtra<ResultReceiver>("callback")!! }
+    private val resultReceiver: ResultReceiver? by lazy(LazyThreadSafetyMode.NONE) {
+        intent.getParcelableExtra("callback", ResultReceiver::class.java)
+    }
     private var resultSent = false
     private var firstResume = true
     private var targetStarted = false
@@ -41,10 +42,13 @@ class BlankActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (!intent.hasExtra("dialogTitle")) {
+        val dialogTitle = intent.getStringExtra("dialogTitle")
+        if (dialogTitle == null) {
             startTargetActivity()
             return
         }
+        val dialogMessage = intent.getStringExtra("dialogMessage") ?: ""
+        val positiveButton = intent.getStringExtra("positiveButton") ?: getString(android.R.string.ok)
         setContent {
             LawnchairTheme {
                 EdgeToEdge()
@@ -59,7 +63,7 @@ class BlankActivity : ComponentActivity() {
                                 onClick = { startTargetActivity() },
                                 shapes = ButtonDefaults.shapes(),
                             ) {
-                                Text(text = intent.getStringExtra("positiveButton")!!)
+                                Text(text = positiveButton)
                             }
                         },
                         dismissButton = {
@@ -71,10 +75,10 @@ class BlankActivity : ComponentActivity() {
                             }
                         },
                         title = {
-                            Text(text = intent.getStringExtra("dialogTitle")!!)
+                            Text(text = dialogTitle)
                         },
                         text = {
-                            Text(text = intent.getStringExtra("dialogMessage")!!)
+                            Text(text = dialogMessage)
                         },
                     )
                 }
@@ -93,23 +97,19 @@ class BlankActivity : ComponentActivity() {
     }
 
     private fun startTargetActivity() {
-        when {
-            intent.hasExtra("intent") -> {
-                if (intent.hasExtra("dialogTitle")) {
-                    startActivity(intent.getParcelableExtra("intent"))
-                } else {
-                    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-                        resultReceiver.send(it.resultCode, it.data?.extras)
-                        resultSent = true
-                        finish()
-                    }.launch(requireNotNull(intent.getParcelableExtra("intent")))
-                }
-            }
-
-            else -> {
+        val targetIntent = intent.getParcelableExtra("intent", Intent::class.java)
+        if (targetIntent == null) {
+            finish()
+            return
+        }
+        if (intent.hasExtra("dialogTitle")) {
+            startActivity(targetIntent)
+        } else {
+            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                resultReceiver?.send(it.resultCode, it.data?.extras)
+                resultSent = true
                 finish()
-                return
-            }
+            }.launch(targetIntent)
         }
         targetStarted = true
     }
@@ -117,9 +117,9 @@ class BlankActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
 
-        if (!resultSent && intent.hasExtra("callback")) {
+        if (!resultSent) {
             resultSent = true
-            resultReceiver.send(RESULT_CANCELED, null)
+            resultReceiver?.send(RESULT_CANCELED, null)
         }
     }
 
@@ -163,7 +163,7 @@ class BlankActivity : ComponentActivity() {
         }
 
         private fun createResultReceiver(callback: (ActivityResult) -> Unit): ResultReceiver {
-            return object : ResultReceiver(Handler(Looper.myLooper()!!)) {
+            return object : ResultReceiver(Handler(Looper.getMainLooper())) {
 
                 override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
                     val data = Intent()

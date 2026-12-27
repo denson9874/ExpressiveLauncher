@@ -76,6 +76,7 @@ import javax.inject.Inject;
 
 import app.lawnchair.LawnchairApp;
 import app.lawnchair.LawnchairAppKt;
+import app.lawnchair.backup.LawnchairBackup;
 
 /**
  * Utility class which maintains an instance of Launcher database and provides utility methods
@@ -135,16 +136,20 @@ public class ModelDbController {
 
     protected DatabaseHelper createDatabaseHelper(boolean forMigration, String dbFile) {
         boolean isSandbox = mContext instanceof SandboxContext;
-        String dbName = isSandbox ? null : InvariantDeviceProfile.INSTANCE.get(mContext).dbFile;
+        String dbName = (isSandbox || TextUtils.isEmpty(dbFile)) ? null : dbFile;
 
         try {
             if (!forMigration && dbName != null) {
-                LawnchairApp app = LawnchairAppKt.getLawnchairApp(mContext);
-                app.renameRestoredDb(dbName);
-                app.migrateDbName(dbName);
+                Context appContext = mContext.getApplicationContext();
+                if (appContext instanceof LawnchairApp app) {
+                    app.renameRestoredDb(dbName);
+                    app.migrateDbName(dbName);
+                } else {
+                    LawnchairBackup.renameRestoredDbFile(mContext, dbName);
+                }
             }
         } catch (Throwable t) {
-            // LC-Ignored
+            Log.w(TAG, "Failed to prepare restored/migrated DB " + dbName, t);
         }
 
         // Set the flag for empty DB
@@ -504,6 +509,16 @@ public class ModelDbController {
         return mOpenHelper.getWritableDatabase();
     }
 
+    /**
+     * Closes the underlying SQLite helper if currently open.
+     */
+    public synchronized void close() {
+        if (mOpenHelper != null) {
+            mOpenHelper.close();
+            mOpenHelper = null;
+        }
+    }
+
     private void onAddOrDeleteOp(SQLiteDatabase db) {
         mOpenHelper.onAddOrDeleteOp(db);
     }
@@ -608,7 +623,7 @@ public class ModelDbController {
         values.put(LauncherSettings.Favorites.MODIFIED, System.currentTimeMillis());
     }
 
-    private void clearFlagEmptyDbCreated() {
+    public void clearFlagEmptyDbCreated() {
         mPrefs.removeSync(getEmptyDbCreatedKey());
     }
 
@@ -685,7 +700,7 @@ public class ModelDbController {
         return !isExpressiveProduct;
     }
 
-    private ConstantItem<Boolean> getEmptyDbCreatedKey() {
+    public ConstantItem<Boolean> getEmptyDbCreatedKey() {
         return getEmptyDbCreatedKey(mOpenHelper.getDatabaseName());
     }
 
@@ -695,7 +710,7 @@ public class ModelDbController {
      * given key. e.g. consider key="EMPTY_DATABASE_CREATED", dbName="minimal.db", the returning
      * string will be "EMPTY_DATABASE_CREATED@minimal.db".
      */
-    private ConstantItem<Boolean> getEmptyDbCreatedKey(String dbName) {
+    public static ConstantItem<Boolean> getEmptyDbCreatedKey(String dbName) {
         String key = TextUtils.equals(dbName, LauncherFiles.LAUNCHER_DB)
                 ? EMPTY_DATABASE_CREATED : EMPTY_DATABASE_CREATED + "@" + dbName;
         return LauncherPrefs.backedUpItem(key, false /* default value */, EncryptionType.ENCRYPTED);
