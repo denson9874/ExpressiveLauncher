@@ -115,6 +115,7 @@ import java.util.stream.Stream;
 
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import static com.topjohnwu.superuser.internal.Utils.context;
+import app.lawnchair.allapps.AppDrawerCategoryChipsRow;
 import app.lawnchair.allapps.LawnchairAlphabeticalAppsList;
 import app.lawnchair.font.FontManager;
 import app.lawnchair.preferences.PreferenceManager;
@@ -568,6 +569,11 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mTouchHandler.endFastScrolling();
         }
         if (mHeader != null && mHeader.getVisibility() == VISIBLE) {
+            AppDrawerCategoryChipsRow categoryRow =
+                    mHeader.findFixedRowByType(AppDrawerCategoryChipsRow.class);
+            if (categoryRow != null) {
+                categoryRow.resetSelection();
+            }
             mHeader.reset(animate);
         }
         updateBackgroundVisibility(mActivityContext.getDeviceProfile());
@@ -854,6 +860,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             }
         });
         mAdditionalHeaderRows.forEach(row -> mHeader.onPluginConnected(row, mActivityContext));
+        bindCategoryChipsRow();
 
         removeCustomRules(mHeader);
         if (hideSearchBar) {
@@ -1238,6 +1245,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (!isSearching()) {
             rebindAdapters();
         }
+        bindCategoryChipsRow();
         if (mHasWorkApps) {
             mWorkManager.reset();
         }
@@ -1248,6 +1256,25 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mActivityContext.getStatsLogManager().logger()
                 .withCardinality(mAllAppsStore.getApps().length)
                 .log(LAUNCHER_ALLAPPS_COUNT);
+    }
+
+    private void bindCategoryChipsRow() {
+        if (mHeader == null) {
+            return;
+        }
+        AppDrawerCategoryChipsRow categoryRow =
+                mHeader.findFixedRowByType(AppDrawerCategoryChipsRow.class);
+        if (categoryRow == null) {
+            return;
+        }
+        categoryRow.setOnCategorySelectedListener(allowedKeys -> {
+            AlphabeticalAppsList<T> mainList = mAH.get(AdapterHolder.MAIN).mAppsList;
+            if (mainList instanceof LawnchairAlphabeticalAppsList<T> lawnList) {
+                lawnList.setCategoryFilter(allowedKeys);
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+        categoryRow.updateApps(mAllAppsStore.getApps());
     }
 
     @Override

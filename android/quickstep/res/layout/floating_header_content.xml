@@ -11,4 +11,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:id="@+id/apps_divider_view" />
+
+    <app.lawnchair.allapps.AppDrawerCategoryChipsRow
+        android:id="@+id/app_drawer_category_chips_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
 </merge>

@@ -89,6 +89,18 @@
 
     -->
     <string name="others_category_label">Others</string>
+    <string name="category_all">All</string>
+    <string name="category_google_apps">Google apps</string>
+    <string name="category_system_apps">System apps</string>
+    <string name="category_games">Games</string>
+    <string name="category_audio">Music &amp; Audio</string>
+    <string name="category_video">Video</string>
+    <string name="category_photography">Photography</string>
+    <string name="category_social">Social</string>
+    <string name="category_news">News &amp; Magazines</string>
+    <string name="category_maps">Maps &amp; Navigation</string>
+    <string name="category_productivity">Productivity</string>
+    <string name="category_accessibility">Accessibility</string>
 
     <!-- Selection options -->
     <string name="dynamic">Dynamic</string>
@@ -966,6 +978,8 @@
     <string name="pref_all_apps_remember_position_description">Save the last scrolled location when closing the app drawer</string>
 
     <string name="pref_all_apps_show_scrollbar_title">Show scrollbar</string>
+    <string name="pref_all_apps_category_chips_title">Category filter chips</string>
+    <string name="pref_all_apps_category_chips_description">Show Material 3 category filter chips at the top of the app drawer</string>
 
     <string name="app_drawer_columns">App drawer columns</string>
     <string name="row_height_label">Row height</string>

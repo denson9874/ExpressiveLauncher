@@ -3,10 +3,10 @@ package app.lawnchair.deck
 import android.content.Context
 import android.util.Log
 import app.lawnchair.LawnchairLauncher
-import app.lawnchair.flowerpot.Flowerpot
 import app.lawnchair.launcher
 import app.lawnchair.launcherNullable
 import app.lawnchair.util.categorizeAppsWithSystemAndGoogle
+import app.lawnchair.util.categorizeSingleApp
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings
@@ -193,31 +193,9 @@ class LawndeckManager(private val context: Context) {
         val activityInfo = activities[0]
         val appInfo = AppInfo(context, activityInfo, user)
 
-        val intent = appInfo.intent
-
-        // Determine category: Google Apps > System Apps > Flowerpot categories
-        val category = when {
-            packageName.startsWith("com.google.") -> "Google Apps"
-
-            intent != null && ApplicationInfoWrapper(context, intent).isSystem() -> "System Apps"
-
-            else -> {
-                // Use flowerpot to categorize the app
-                val potsManager = Flowerpot.Manager.getInstance(context)
-                val categorizedApps = potsManager.categorizeApps(listOf(appInfo))
-
-                if (categorizedApps.isEmpty()) {
-                    // No category found, add directly to workspace
-                    ItemInstallQueue.INSTANCE.get(context).queueItem(packageName, user)
-                    return
-                }
-
-                // Get the category from flowerpot
-                categorizedApps.entries.firstOrNull()?.key ?: run {
-                    ItemInstallQueue.INSTANCE.get(context).queueItem(packageName, user)
-                    return
-                }
-            }
+        val category = categorizeSingleApp(appInfo, context) ?: run {
+            ItemInstallQueue.INSTANCE.get(context).queueItem(packageName, user)
+            return
         }
 
         // Check if there's already a folder for this category on workspace

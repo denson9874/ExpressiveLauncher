@@ -39,6 +39,8 @@ class LawnchairAlphabeticalAppsList<T>(
     where T : Context, T : ActivityContext {
 
     private var hiddenApps: Set<String> = setOf()
+    private var externalItemFilter: Predicate<ItemInfo>? = null
+    private var categoryFilterComponentKeys: Set<String>? = null
     private val prefs2 = PreferenceManager2.getInstance(context)
     private val prefs = PreferenceManager.getInstance(context)
 
@@ -77,10 +79,25 @@ class LawnchairAlphabeticalAppsList<T>(
     }
 
     override fun updateItemFilter(itemFilter: Predicate<ItemInfo>?) {
+        externalItemFilter = itemFilter
+        rebuildItemFilter()
+    }
+
+    fun setCategoryFilter(allowedComponentKeys: Set<String>?) {
+        if (categoryFilterComponentKeys == allowedComponentKeys) return
+        categoryFilterComponentKeys = allowedComponentKeys
+        rebuildItemFilter()
+    }
+
+    private fun rebuildItemFilter() {
+        val baseFilter = externalItemFilter
+        val allowedCategoryKeys = categoryFilterComponentKeys
         mItemFilter = Predicate { info ->
             require(info is AppInfo) { "`info` must be an instance of `AppInfo`." }
             val componentKey = info.toComponentKey().toString()
-            (itemFilter?.test(info) != false) && !hiddenApps.contains(componentKey)
+            (baseFilter?.test(info) != false) &&
+                !hiddenApps.contains(componentKey) &&
+                (allowedCategoryKeys == null || allowedCategoryKeys.contains(componentKey))
         }
         onAppsUpdated()
     }
