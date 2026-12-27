@@ -51,9 +51,11 @@ import androidx.core.os.UserManagerCompat
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.theme.color.ColorMode
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.tokens.ColorTokens
 import com.android.launcher3.BaseActivity
+import com.android.launcher3.BubbleTextView
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
@@ -148,12 +150,51 @@ fun supportsRoundedCornersOnWindows(context: Context): Boolean {
     }
 }
 
+fun resolveAllAppsTextColor(
+    mode: ColorMode,
+    baseLuminance: Float,
+    drawerOpacity: Float,
+    lightColor: Int,
+    darkColor: Int,
+    alternateColor: Int,
+): Int? = when (mode) {
+    ColorMode.LIGHT -> lightColor
+    ColorMode.DARK -> darkColor
+    ColorMode.AUTO -> if (baseLuminance > 0.5f || drawerOpacity <= 0.3f) alternateColor else null
+}
+
 fun overrideAllAppsTextColor(textView: TextView) {
+    if ((textView as? BubbleTextView)?.shouldDrawAppContrastTile() == true) {
+        return
+    }
     val context = textView.context
-    val luminance = getAllAppsBaseColor(context, ColorTokens.AllAppsScrimColor.resolveColor(context)).luminance
-    val opacity = PreferenceManager.getInstance(context).drawerOpacity.get()
-    if (luminance > 0.5f || opacity <= 0.3f) {
-        textView.setTextColor(Themes.getAttrColor(context, R.attr.allAppsAlternateTextColor))
+    val prefs2 = PreferenceManager2.getInstance(context)
+    val mode = prefs2.drawerTextColor.firstCached(prefs2)
+    val luminance = if (mode == ColorMode.AUTO) {
+        getAllAppsBaseColor(context, ColorTokens.AllAppsScrimColor.resolveColor(context)).luminance
+    } else {
+        0f
+    }
+    val opacity = if (mode == ColorMode.AUTO) {
+        PreferenceManager.getInstance(context).drawerOpacity.get()
+    } else {
+        1f
+    }
+    val alternateColor = if (mode == ColorMode.AUTO) {
+        Themes.getAttrColor(context, R.attr.allAppsAlternateTextColor)
+    } else {
+        0
+    }
+    val resolvedColor = resolveAllAppsTextColor(
+        mode = mode,
+        baseLuminance = luminance,
+        drawerOpacity = opacity,
+        lightColor = context.getColor(R.color.text_color_primary_dark),
+        darkColor = context.getColor(R.color.light_drawer_text_color),
+        alternateColor = alternateColor,
+    )
+    if (resolvedColor != null) {
+        textView.setTextColor(resolvedColor)
     }
 }
 
@@ -223,7 +264,7 @@ fun resolveFolderBackgroundColor(context: Context): Int {
 /** Apply Lawnchair custom allapps colour to the provided colour */
 private fun getAllAppsBaseColor(context: Context, defaultColor: Int): Int {
     val prefs2 = PreferenceManager2.getInstance(context)
-    val colorOptions: ColorOption = prefs2.appDrawerBackgroundColor.firstCached()
+    val colorOptions: ColorOption = prefs2.appDrawerBackgroundColor.firstCached(prefs2)
     val color = colorOptions.colorPreferenceEntry.lightColor.invoke(context)
     val baseColor = if (color != 0) color else defaultColor
     return ColorUtils.setAlphaComponent(baseColor, 255)

@@ -556,6 +556,14 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.recreate() },
     )
 
+    val drawerTextColor = preference(
+        key = stringPreferencesKey(name = "drawer_text_color"),
+        defaultValue = ColorMode.AUTO,
+        parse = { ColorMode.fromString(it) ?: ColorMode.AUTO },
+        save = { it.toString() },
+        onSet = { reloadHelper.recreate() },
+    )
+
     val homeIconSizeFactor = preference(
         key = floatPreferencesKey(name = "home_icon_size_factor"),
         defaultValue = resourceProvider.getFloat(R.dimen.config_default_home_icon_size_factor),

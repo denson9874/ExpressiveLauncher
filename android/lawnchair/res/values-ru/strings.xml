@@ -677,6 +677,7 @@
     <string name="app_drawer_haptic_feedback_label">Виброотклик</string>
     <string name="app_drawer_indent_label">Горизонт. отступ</string>
     <string name="app_drawer_bg_color_label">Цвет фона</string>
+    <string name="app_drawer_text_color">Цвет текста</string>
     <string name="work_profile_tab_background_label">Фоновый цвет вкладок</string>
     <string name="pref_all_apps_search_bar_background">Показывать фон позади панели поиска</string>
     <string name="work_profile_tab_container_background_label">Показывать фон позади вкладок</string>

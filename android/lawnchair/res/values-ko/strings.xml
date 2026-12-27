@@ -678,6 +678,7 @@
     <string name="app_drawer_haptic_feedback_label">햅틱 피드백</string>
     <string name="app_drawer_indent_label">가로 패딩</string>
     <string name="app_drawer_bg_color_label">배경색</string>
+    <string name="app_drawer_text_color">텍스트 색상</string>
     <string name="work_profile_tab_background_label">Tab background color</string>
     <string name="pref_all_apps_search_bar_background">Show background behind search bar</string>
     <string name="work_profile_tab_container_background_label">Show background behind tabs</string>
