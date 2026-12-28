@@ -22,6 +22,8 @@ import android.annotation.TargetApi;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 import android.view.CompositionSamplingListener;
 import android.view.SurfaceControl;
 import android.view.View;
@@ -40,13 +42,15 @@ import java.util.concurrent.Executor;
 public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
         View.OnLayoutChangeListener {
 
+    private static final String TAG = "RegionSamplingHelper";
     // Luminance threshold to determine black/white contrast for the navigation affordances.
     // Passing the threshold of this luminance value will make the button black otherwise white
     private static final float NAVIGATION_LUMINANCE_THRESHOLD = 0.5f;
     // Luminance change threshold that allows applying new value if difference was exceeded
     private static final float NAVIGATION_LUMINANCE_CHANGE_THRESHOLD = 0.05f;
+    private static volatile boolean sSamplingUnavailable = false;
 
-    private final Handler mHandler = new Handler();
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final View mSampledView;
 
     private final CompositionSamplingListener mSamplingListener;
@@ -186,6 +190,7 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
 
     private void updateSamplingListener() {
         boolean isSamplingEnabled = mSamplingEnabled
+                && !sSamplingUnavailable
                 && !mSamplingRequestBounds.isEmpty()
                 && mWindowVisible
                 && !mWindowHasBlurs
@@ -223,11 +228,25 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
                 final Rect boundsCopy = new Rect(mSamplingRequestBounds);
 
                 mBackgroundExecutor.execute(() -> {
+                    if (sSamplingUnavailable) {
+                        if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
+                            wrappedStopLayer.release();
+                        }
+                        return;
+                    }
                     if (wrappedStopLayer != null && !wrappedStopLayer.isValid()) {
                         return;
                     }
-                    mCompositionSamplingListener.register(mSamplingListener, DEFAULT_DISPLAY,
-                            wrappedStopLayer, boundsCopy);
+                    try {
+                        mCompositionSamplingListener.register(mSamplingListener, DEFAULT_DISPLAY,
+                                wrappedStopLayer, boundsCopy);
+                    } catch (RuntimeException e) {
+                        sSamplingUnavailable = true;
+                        Log.w(TAG, "CompositionSamplingListener unavailable; disabling region sampling for this process", e);
+                        if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
+                            wrappedStopLayer.release();
+                        }
+                    }
                 });
                 mRegisteredSamplingBounds.set(mSamplingRequestBounds);
                 mRegisteredStopLayer = stopLayerControl;
@@ -253,7 +272,11 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
             mWrappedStopLayer = null;
             mRegisteredSamplingBounds.setEmpty();
             mBackgroundExecutor.execute(() -> {
-                mCompositionSamplingListener.unregister(mSamplingListener);
+                try {
+                    mCompositionSamplingListener.unregister(mSamplingListener);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Unable to unregister CompositionSamplingListener", e);
+                }
                 if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
                     wrappedStopLayer.release();
                 }
