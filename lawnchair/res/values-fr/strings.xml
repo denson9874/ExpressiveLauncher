@@ -673,10 +673,13 @@
     <string name="pref_all_apps_remember_position_description">Save the last scrolled location when closing the app drawer</string>
     <string name="pref_all_apps_show_scrollbar_title">Afficher la barre de défilement</string>
     <string name="app_drawer_columns">Colonnes du tiroir des applis</string>
+    <string name="app_drawer_rows">Lignes du tiroir des applis</string>
+    <string name="app_drawer_rows_auto">Auto</string>
     <string name="row_height_label">Hauteur de ligne</string>
     <string name="app_drawer_haptic_feedback_label">Retour haptique</string>
     <string name="app_drawer_indent_label">Décalage vers le centre</string>
     <string name="app_drawer_bg_color_label">Couleur d\'arrière-plan</string>
+    <string name="app_drawer_text_color">Couleur du texte</string>
     <string name="work_profile_tab_background_label">Tab background color</string>
     <string name="pref_all_apps_search_bar_background">Show background behind search bar</string>
     <string name="work_profile_tab_container_background_label">Show background behind tabs</string>

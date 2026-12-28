@@ -271,6 +271,7 @@ object SettingsSearchIndex {
                 keywords = "smart categories, app categories, sections, categorize, organize",
             )
             entry(R.string.app_drawer_folder, destination = AppDrawerFolder, keywords = "folders, categories, tabs, organize")
+            entry(R.string.app_drawer_text_color, keywords = "label color, text colour, light, dark, auto, contrast")
             entry(R.string.background_opacity, keywords = "transparency, blur")
             entry(R.string.work_profile_tab_container_background_label, keywords = "tabs, work profile")
             entry(R.string.pref_all_apps_search_bar_background, keywords = "search bar, backdrop")
@@ -280,6 +281,7 @@ object SettingsSearchIndex {
                 keywords = "search bar, transparent, header, scroll",
             )
             entry(R.string.app_drawer_columns, keywords = "grid, columns")
+            entry(R.string.app_drawer_rows, keywords = "grid, rows, lines, auto")
             entry(R.string.row_height_label, keywords = "grid, rows, spacing")
             entry(R.string.app_drawer_indent_label, keywords = "margins, spacing")
             entry(R.string.top_padding_label, keywords = "margins, spacing")
