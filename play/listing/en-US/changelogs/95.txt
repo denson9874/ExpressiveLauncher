@@ -1,0 +1,4 @@
+Expressive Launcher 5.3.2
+• App Drawer Polish: add Text color (Auto / Light / Dark), App drawer rows (Auto or 4–10), and cutout-safe top clearance when the search bar is hidden
+• In-Place Update Stability: prevent UiThreadHelper region-sampling crash loops when upgrading over system/privileged installs
+• Localization: expand Russian, Korean, and French translations across Launcher3, settings, and Google Discover setup
