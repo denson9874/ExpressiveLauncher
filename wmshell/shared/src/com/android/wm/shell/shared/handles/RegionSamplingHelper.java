@@ -19,6 +19,8 @@ package com.android.wm.shell.shared.handles;
 import static android.view.Display.DEFAULT_DISPLAY;
 
 import android.annotation.TargetApi;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
@@ -30,6 +32,7 @@ import android.view.View;
 import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import java.io.PrintWriter;
@@ -43,6 +46,8 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
         View.OnLayoutChangeListener {
 
     private static final String TAG = "RegionSamplingHelper";
+    private static final String PERMISSION_READ_FRAME_BUFFER =
+            "android.permission.READ_FRAME_BUFFER";
     // Luminance threshold to determine black/white contrast for the navigation affordances.
     // Passing the threshold of this luminance value will make the button black otherwise white
     private static final float NAVIGATION_LUMINANCE_THRESHOLD = 0.5f;
@@ -53,6 +58,7 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final View mSampledView;
 
+    @Nullable
     private final CompositionSamplingListener mSamplingListener;
 
     /**
@@ -92,7 +98,12 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
     private Runnable mRemoveDrawRunnable = new Runnable() {
         @Override
         public void run() {
-            mSampledView.getViewTreeObserver().removeOnDrawListener(mUpdateOnDraw);
+            if (mSampledView.getContext() != null) {
+                ViewTreeObserver vto = mSampledView.getViewTreeObserver();
+                if (vto != null) {
+                    vto.removeOnDrawListener(mUpdateOnDraw);
+                }
+            }
         }
     };
 
@@ -112,24 +123,47 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
     }
 
     @VisibleForTesting
-    RegionSamplingHelper(View sampledView, SamplingCallback samplingCallback,
+    public RegionSamplingHelper(View sampledView, SamplingCallback samplingCallback,
             Executor mainExecutor, Executor backgroundExecutor,
             SysuiCompositionSamplingListener compositionSamplingListener) {
         mBackgroundExecutor = backgroundExecutor;
         mCompositionSamplingListener = compositionSamplingListener;
-        mSamplingListener = new CompositionSamplingListener(mainExecutor) {
-            @Override
-            public void onSampleCollected(float medianLuma) {
-                if (mSamplingEnabled) {
-                    updateMedianLuma(medianLuma);
-                }
-            }
-        };
         mSampledView = sampledView;
+        if (canCreateSamplingListener(sampledView)) {
+            mSamplingListener = new CompositionSamplingListener(mainExecutor) {
+                @Override
+                public void onSampleCollected(float medianLuma) {
+                    if (mSamplingEnabled) {
+                        updateMedianLuma(medianLuma);
+                    }
+                }
+            };
+        } else {
+            mSamplingListener = null;
+        }
         mSampledView.addOnAttachStateChangeListener(this);
         mSampledView.addOnLayoutChangeListener(this);
 
         mCallback = samplingCallback;
+    }
+
+    @VisibleForTesting
+    public static boolean canCreateSamplingListener(@Nullable View sampledView) {
+        if (sSamplingUnavailable || sampledView == null) {
+            return false;
+        }
+        final Context context = sampledView.getContext();
+        if (context == null) {
+            return true;
+        }
+        return context.checkSelfPermission(PERMISSION_READ_FRAME_BUFFER)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @VisibleForTesting
+    @Nullable
+    public CompositionSamplingListener getSamplingListenerForTest() {
+        return mSamplingListener;
     }
 
     /**
@@ -168,7 +202,20 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
 
     public void stopAndDestroy() {
         stop();
-        mBackgroundExecutor.execute(mSamplingListener::destroy);
+        final CompositionSamplingListener listener = mSamplingListener;
+        if (listener != null && !sSamplingUnavailable) {
+            mBackgroundExecutor.execute(() -> {
+                if (sSamplingUnavailable) {
+                    return;
+                }
+                try {
+                    mCompositionSamplingListener.destroy(listener);
+                } catch (RuntimeException e) {
+                    sSamplingUnavailable = true;
+                    Log.w(TAG, "Unable to destroy CompositionSamplingListener", e);
+                }
+            });
+        }
         mIsDestroyed = true;
     }
 
@@ -190,6 +237,7 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
 
     private void updateSamplingListener() {
         boolean isSamplingEnabled = mSamplingEnabled
+                && mSamplingListener != null
                 && !sSamplingUnavailable
                 && !mSamplingRequestBounds.isEmpty()
                 && mWindowVisible
@@ -209,8 +257,11 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
                     // own drawing doesn't affect the sampling.
                     if (mHandler.hasCallbacks(mRemoveDrawRunnable)) {
                         mHandler.removeCallbacks(mRemoveDrawRunnable);
-                    } else {
-                        mSampledView.getViewTreeObserver().addOnDrawListener(mUpdateOnDraw);
+                    } else if (mSampledView.getContext() != null) {
+                        ViewTreeObserver vto = mSampledView.getViewTreeObserver();
+                        if (vto != null) {
+                            vto.addOnDrawListener(mUpdateOnDraw);
+                        }
                     }
                 }
                 // If there's no valid surface, let's just sample without a stop layer, so we
@@ -226,9 +277,10 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
 
                 // pass this to background thread to avoid empty Rect race condition
                 final Rect boundsCopy = new Rect(mSamplingRequestBounds);
+                final CompositionSamplingListener listener = mSamplingListener;
 
                 mBackgroundExecutor.execute(() -> {
-                    if (sSamplingUnavailable) {
+                    if (listener == null || sSamplingUnavailable) {
                         if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
                             wrappedStopLayer.release();
                         }
@@ -238,11 +290,12 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
                         return;
                     }
                     try {
-                        mCompositionSamplingListener.register(mSamplingListener, DEFAULT_DISPLAY,
+                        mCompositionSamplingListener.register(listener, DEFAULT_DISPLAY,
                                 wrappedStopLayer, boundsCopy);
                     } catch (RuntimeException e) {
                         sSamplingUnavailable = true;
-                        Log.w(TAG, "CompositionSamplingListener unavailable; disabling region sampling for this process", e);
+                        Log.w(TAG, "CompositionSamplingListener unavailable; disabling region"
+                                + " sampling for this process", e);
                         if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
                             wrappedStopLayer.release();
                         }
@@ -259,7 +312,7 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
     }
 
     @VisibleForTesting
-    static void resetSamplingAvailabilityForTest() {
+    public static void resetSamplingAvailabilityForTest() {
         sSamplingUnavailable = false;
     }
 
@@ -272,15 +325,29 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
     private void unregisterSamplingListener() {
         if (mSamplingListenerRegistered) {
             mSamplingListenerRegistered = false;
+            final CompositionSamplingListener listener = mSamplingListener;
             SurfaceControl wrappedStopLayer = mWrappedStopLayer;
             mRegisteredStopLayer = null;
             mWrappedStopLayer = null;
             mRegisteredSamplingBounds.setEmpty();
+            if (listener == null || sSamplingUnavailable) {
+                if (wrappedStopLayer != null) {
+                    mBackgroundExecutor.execute(() -> {
+                        if (wrappedStopLayer.isValid()) {
+                            wrappedStopLayer.release();
+                        }
+                    });
+                }
+                return;
+            }
             mBackgroundExecutor.execute(() -> {
-                try {
-                    mCompositionSamplingListener.unregister(mSamplingListener);
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "Unable to unregister CompositionSamplingListener", e);
+                if (!sSamplingUnavailable) {
+                    try {
+                        mCompositionSamplingListener.unregister(listener);
+                    } catch (RuntimeException e) {
+                        sSamplingUnavailable = true;
+                        Log.w(TAG, "Unable to unregister CompositionSamplingListener", e);
+                    }
                 }
                 if (wrappedStopLayer != null && wrappedStopLayer.isValid()) {
                     wrappedStopLayer.release();
@@ -345,6 +412,7 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
         pw.println(prefix + "\tmRegisteredStopLayer: " + mRegisteredStopLayer);
         pw.println(prefix + "\tmWrappedStopLayer: " + mWrappedStopLayer);
         pw.println(prefix + "\tmIsDestroyed: " + mIsDestroyed);
+        pw.println(prefix + "\tsSamplingUnavailable: " + sSamplingUnavailable);
     }
 
     public interface SamplingCallback {
@@ -382,6 +450,13 @@ public class RegionSamplingHelper implements View.OnAttachStateChangeListener,
          */
         public void unregister(CompositionSamplingListener listener) {
             CompositionSamplingListener.unregister(listener);
+        }
+
+        /**
+         * Destroys a sampling listener.
+         */
+        public void destroy(CompositionSamplingListener listener) {
+            listener.destroy();
         }
     }
 }
