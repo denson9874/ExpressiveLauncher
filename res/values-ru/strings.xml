@@ -226,4 +226,7 @@
     <string name="four_sided_cookie_shape_title" msgid="3275212586290522151">"Печенье (четыре стороны)"</string>
     <string name="seven_sided_cookie_shape_title" msgid="4862560582029671668">"Печенье (семь сторон)"</string>
     <string name="arch_shape_title" msgid="2213843822192871318">"Арка"</string>
+    <string name="private_space_app_store_unavailable">"Магазин приложений в частном пространстве сейчас недоступен"</string>
+    <string name="widget_picker_create">"Создать"</string>
+    <string name="widget_picker_create_description">"Создать новый виджет"</string>
 </resources>

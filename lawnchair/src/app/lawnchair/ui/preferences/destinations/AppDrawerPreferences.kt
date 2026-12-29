@@ -50,7 +50,9 @@ import app.lawnchair.allapps.DrawerSortOrder
 import app.lawnchair.preferences.PreferenceAdapter
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
+import app.lawnchair.preferences.rememberTransformAdapter
 import app.lawnchair.preferences2.preferenceManager2
+import app.lawnchair.theme.color.ColorMode
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.AppDrawerHapticFeedbackPreference
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
@@ -145,6 +147,7 @@ fun AppDrawerPreferences(
         ) {
             PreferenceGroup(heading = stringResource(R.string.style)) {
                 ColorPreference(preference = prefs2.appDrawerBackgroundColor)
+                AppDrawerTextColorPreference()
                 SliderPreference(
                     label = stringResource(id = R.string.background_opacity),
                     adapter = prefs.drawerOpacity.getAdapter(),
@@ -169,6 +172,8 @@ fun AppDrawerPreferences(
             PreferenceGroup(heading = stringResource(id = R.string.grid)) {
                 val drawerColumnsAdapter = prefs2.drawerColumns.getAdapter()
                 val drawerColumnsUnfoldedAdapter = prefs2.drawerColumnsUnfolded.getAdapter()
+                val drawerRowsAdapter = prefs2.drawerRows.getAdapter()
+                val drawerRowsUnfoldedAdapter = prefs2.drawerRowsUnfolded.getAdapter()
                 if (isFoldable) {
                     SliderPreference(
                         label = stringResource(id = R.string.state_folded, stringResource(id = R.string.app_drawer_columns)),
@@ -189,12 +194,24 @@ fun AppDrawerPreferences(
                             text = stringResource(id = R.string.foldable_columns_error),
                         )
                     }
+                    DrawerRowsSliderPreference(
+                        label = stringResource(id = R.string.state_folded, stringResource(id = R.string.app_drawer_rows)),
+                        adapter = drawerRowsAdapter,
+                    )
+                    DrawerRowsSliderPreference(
+                        label = stringResource(id = R.string.state_unfolded, stringResource(id = R.string.app_drawer_rows)),
+                        adapter = drawerRowsUnfoldedAdapter,
+                    )
                 } else {
                     SliderPreference(
                         label = stringResource(id = R.string.app_drawer_columns),
                         adapter = drawerColumnsAdapter,
                         step = 1,
                         valueRange = 3..10,
+                    )
+                    DrawerRowsSliderPreference(
+                        label = stringResource(id = R.string.app_drawer_rows),
+                        adapter = drawerRowsAdapter,
                     )
                 }
                 SliderPreference(
@@ -395,4 +412,43 @@ private fun DrawerSortOrderPreference(
             },
         )
     }
+}
+
+@Composable
+fun AppDrawerTextColorPreference(
+    modifier: Modifier = Modifier,
+) {
+    ListPreference(
+        adapter = preferenceManager2().drawerTextColor.getAdapter(),
+        entries = ColorMode.entries(),
+        label = stringResource(id = R.string.app_drawer_text_color),
+        modifier = modifier,
+    )
+}
+
+internal fun drawerRowsToSliderIndex(rows: Int): Int = if (rows <= 0) 0 else rows.coerceIn(4, 10) - 3
+
+internal fun sliderIndexToDrawerRows(index: Int): Int = if (index <= 0) 0 else (index + 3).coerceIn(4, 10)
+
+@Composable
+private fun DrawerRowsSliderPreference(
+    label: String,
+    adapter: PreferenceAdapter<Int>,
+) {
+    val autoLabel = stringResource(id = R.string.app_drawer_rows_auto)
+    val sliderAdapter = rememberTransformAdapter(
+        adapter = adapter,
+        transformGet = ::drawerRowsToSliderIndex,
+        transformSet = ::sliderIndexToDrawerRows,
+    )
+    SliderPreference(
+        label = label,
+        adapter = sliderAdapter,
+        valueRange = 0..7,
+        step = 1,
+        formatValue = { index ->
+            val rows = sliderIndexToDrawerRows(index)
+            if (rows == 0) autoLabel else rows.toString()
+        },
+    )
 }

@@ -583,6 +583,14 @@ class PreferenceManager2(
         onSet = { reloadHelper.recreate() },
     )
 
+    val drawerTextColor = preference(
+        key = stringPreferencesKey(name = "drawer_text_color"),
+        defaultValue = ColorMode.AUTO,
+        parse = { ColorMode.fromString(it) ?: ColorMode.AUTO },
+        save = { it.toString() },
+        onSet = { reloadHelper.recreate() },
+    )
+
     val homeIconSizeFactor = preference(
         key = floatPreferencesKey(name = "home_icon_size_factor"),
         defaultValue = resourceProvider.getFloat(R.dimen.config_default_home_icon_size_factor),
@@ -822,6 +830,18 @@ class PreferenceManager2(
     val drawerColumnsUnfolded = idpPreference(
         key = intPreferencesKey(name = "drawer_columns_unfolded"),
         defaultSelector = { numAllAppsColumns + 2 },
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val drawerRows = preference(
+        key = intPreferencesKey(name = "drawer_rows"),
+        defaultValue = 0,
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
+    val drawerRowsUnfolded = preference(
+        key = intPreferencesKey(name = "drawer_rows_unfolded"),
+        defaultValue = 0,
         onSet = { reloadHelper.reloadGrid() },
     )
 
