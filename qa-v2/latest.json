@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "channel": "qa",
   "packageName": "dev.launcher.expressive.l3",
-  "versionCode": 94,
-  "versionName": "5.3.1",
-  "sha256": "403b5078114a4e2c8bb333b5929ac963094fb006cca2378e31a4cae184289c46",
-  "sizeBytes": 24660445,
-  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.3.1-94/ExpressiveLauncherL3.5.3.1.expressive.release.apk",
-  "releaseNotes": "Expressive Launcher 5.3.1 (Build 94): Sync Android 17 Wallpaper & Style Show app names toggle bidirectionally with home screen icon labels while isolating live SandboxContext previews."
+  "versionCode": 95,
+  "versionName": "5.3.2",
+  "sha256": "0c431d9c8a34a892716a3a7f608e2510a6caadf2e9ae3f7977fa42cf9d92ff44",
+  "sizeBytes": 24705501,
+  "apkUrl": "https://github.com/denson9874/ExpressiveLauncher/releases/download/qa-v5.3.2-95/ExpressiveLauncherL3.5.3.2.expressive.release.apk",
+  "releaseNotes": "Expressive Launcher 5.3.2 (Build 95): App Drawer text color mode (Auto/Light/Dark), explicit App Drawer rows override (4-10) with cutout-safe top clearance, RegionSamplingHelper crash-loop guard for in-place OTA upgrades, and expanded Russian, Korean, and French localization."
 }
